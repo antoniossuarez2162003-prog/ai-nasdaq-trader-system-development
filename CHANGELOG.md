@@ -35,6 +35,8 @@ SHA-256 manifest). Dates are UTC.
   * `tools/phase_n_sensitivity.py`: reruns the unchanged registered pipeline without those bars. Output in
     `reports/phase_n/sensitivity_closed_bars/`. 2026 is identical and no verdict changes.
   * Documents corrected: the power statement, the guard wording, the order of work, and seven misquotes.
+* Windows verification after the review fixes: 184 tests passed, 0 failed (JUnit `work/pn4_junit.xml`);
+  originals 337/337 UNCHANGED; registered code hashes equal to `2b4f216`.
 
 ### Changed
 * AUDIT_REPORT DATA-05 is now **CONFIRMED**: unadjusted Z26→H27 switch at 2026-12-14 23:01 UTC, spread

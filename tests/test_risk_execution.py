@@ -333,3 +333,11 @@ def test_slippage_is_signed_and_improvement_does_not_halt():
     _, evs = _submit(rows, intent(stop=19990.0, rr=3.0))
     m = [e for e in evs if isinstance(e, Fill) and e.role == "ENTRY"][0]
     assert m.slippage_points == 0.25  # 1 tick adverse on a market buy
+
+
+@pytest.mark.parametrize("journal_decisions", [True, False])
+def test_backtest_on_empty_window_returns_empty_result(journal_decisions):
+    """A walk-forward fold can contain no bars (weekend/holiday); that must give zero trades, not a crash."""
+    empty = bars([])
+    res = run_backtest(empty, [], cfg(), journal_decisions=journal_decisions)
+    assert len(res.trades) == 0 and len(res.equity) == 0 and len(res.decisions) == 0

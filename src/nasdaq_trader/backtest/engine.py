@@ -62,7 +62,7 @@ def run_backtest(df: pd.DataFrame, signals: list[Signal], risk_config: RiskConfi
     equity = np.empty(len(idx))
     trades: list[ClosedTrade] = []
     decisions = []
-    if journal_decisions:
+    if journal_decisions and len(idx):
         journal.append("RUN_START", {"dataset_sha256": dataset_sha256, "risk": risk_config.to_dict(),
                                      "costs": vars(broker.costs), "fills": vars(broker.fm), "n_signals": len(signals),
                                      "news_status": news.status()}, ts=idx[0])
@@ -108,7 +108,7 @@ def run_backtest(df: pd.DataFrame, signals: list[Signal], risk_config: RiskConfi
             decisions.append(rec)
             if journal_decisions:
                 journal.append("DECISION", {**rec, "features": dict(s.features), "reason": s.reason}, ts=t)
-    if end_policy == "liquidate":
+    if end_policy == "liquidate" and len(idx):   # an empty window (weekend/holiday fold) has nothing to close
         for ct in broker.force_close_all(idx[-1], c[-1], "END_OF_DATA"):
             trades.append(ct)
             realized += ct.net_pnl

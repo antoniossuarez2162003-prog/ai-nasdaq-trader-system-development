@@ -31,7 +31,7 @@ No credentials are stored or used.
 | V2-01 | HIGH | v2 holdout would start cold (EMA200 not formed) | FIXED before the holdout |
 | V2-02 | HIGH | v2 paper trader dropped 4 of 5 one-minute signals; short buffer | FIXED |
 | V2-03 | HIGH | v2 backtest crashed on an empty window (would have used up the holdout) | FIXED before the holdout |
-| DATA-05 | HIGH | Holdout NQ proxy contains a probable unadjusted roll | OPEN (disclosed) |
+| DATA-05 | HIGH | Holdout NQ proxy contains an unadjusted Z26→H27 roll (confirmed across sources in Phase N) | CONFIRMED (disclosed; verdict unchanged) |
 | RES-01 | HIGH | No hypothesis has evidence of edge; frozen baselines fail out of sample | ACCEPTED (it is the result) |
 | ICT-02 | MEDIUM | Original ICT backtester crashes with zero trades | FIXED |
 | DATA-02 | MEDIUM | Original fixed-UTC 4H candles mix trading days in summer | FIXED (session-anchored) |
@@ -210,7 +210,7 @@ No credentials are stored or used.
 * The seam affects indicator warm-up only; signals and trades are confined to the window.
 * Excluding the first holdout session: EMA strategies unchanged (0 trades in it); ICT_MTF −$1,427 instead of −$1,597.
 
-### DATA-05 — HIGH — probable unadjusted roll inside the holdout (OPEN, disclosed)
+### DATA-05 — HIGH — unadjusted roll inside the holdout (CONFIRMED in Phase N, disclosed)
 * **Evidence:** `holdout_disclosure_diagnostics.json`. The proxy is an NQ1 *continuous* series. At
   2026-12-14 23:01 UTC (the session open, after a 61-minute gap) it jumps +216.75 pts (about 0.8%). That matches the
   Dec→Mar calendar spread in roll week before the 2026-12-18 expiry. It is not back-adjusted.
@@ -219,6 +219,13 @@ No credentials are stored or used.
 * **Fix for future work:** obtain the single-contract MNQ series, or back-adjust using the roll calendar
   (`data/rollover.py`, `test_data.py::test_back_adjust_removes_roll_gap`). This was **not** done after the fact,
   because changing holdout data after seeing results would be snooping.
+* **Phase N confirmation** (`docs/phase_n/DATA05_ROLL_INVESTIGATION.md`):
+  * The proxy equals raw NQ1 on 25,753 minutes.
+  * NQ1 matches the Yahoo MNQZ26 contract through Dec 13 (median difference 0) and the genuine MNQZ26 export
+    before the roll.
+  * Yahoo MNQ=F rolled at 2026-12-14 16:31 UTC; NQ1 rolled at the 23:01 UTC session open.
+  * Estimated H27 − Z26 spread: +272.6 pt.
+  * Phase N uses only the genuine single-contract MNQ files.
 
 ### DATA-06 — MEDIUM — 2025 file provenance unverified (ACCEPTED)
 * `MNQU25` passed validation but has no source record. It is used as exploratory only.

@@ -1,0 +1,798 @@
+{
+ "note": "existing trade lists from reports/real (DEV, VAL, EXPLORATORY_2025); the evaluated holdout trades are deliberately NOT used, so they cannot shape new hypotheses",
+ "DEV/EMA_V5B": {
+  "trades": 215,
+  "net": 1535.5,
+  "gross": 1965.5,
+  "commission": 430.0,
+  "slippage_est_usd": 173.0,
+  "net_before_all_costs": 2138.5,
+  "win_rate": 0.390698,
+  "avg_win": 69.619048,
+  "avg_loss": 32.919847,
+  "breakeven_win_rate": 0.321047,
+  "exit_reasons": {
+   "STOP": {
+    "count": 131,
+    "sum": -4312.5
+   },
+   "TARGET": {
+    "count": 84,
+    "sum": 5848.0
+   }
+  },
+  "stop_distance_pts": {
+   "p10": 3.0,
+   "median": 16.75,
+   "p90": 27.4
+  },
+  "cost_share_of_risk_median": 0.089552,
+  "losers_reaching_1R_in_favour": 0.290076,
+  "by_session": {
+   "ASIA": {
+    "count": 79,
+    "sum": 1238.5
+   },
+   "CLOSE": {
+    "count": 10,
+    "sum": 109.0
+   },
+   "LONDON": {
+    "count": 58,
+    "sum": 143.5
+   },
+   "NY_AM": {
+    "count": 16,
+    "sum": -86.0
+   },
+   "NY_LUNCH": {
+    "count": 8,
+    "sum": 87.0
+   },
+   "NY_PM": {
+    "count": 28,
+    "sum": 194.5
+   },
+   "NY_PRE": {
+    "count": 16,
+    "sum": -151.0
+   }
+  },
+  "by_direction": {
+   "-1": {
+    "count": 120,
+    "sum": 871.0
+   },
+   "1": {
+    "count": 95,
+    "sum": 664.5
+   }
+  },
+  "simulator_check": {
+   "exit_reason_agreement": 1.0,
+   "sim_net": 1535.5,
+   "engine_net": 1535.5
+  },
+  "random_entry_same_exits": {
+   "runs": 200,
+   "mean_net_per_trade": -2.592849,
+   "p95": 3.642791,
+   "actual_mean_net_per_trade": 7.14186,
+   "percentile_of_actual": 0.99
+  },
+  "same_entries_flipped_direction_mean": -9.881395,
+  "entry_delay_mean_net": {
+   "0": 7.14186,
+   "1": 5.02093,
+   "3": 2.672093,
+   "5": 7.262791
+  },
+  "stop_buffer_mean_net": {
+   "0": 7.14186,
+   "2": 6.872093,
+   "4": 6.230233,
+   "8": 6.12093
+  },
+  "stopped_then_target_within_4h_share": 0.78626
+ },
+ "DEV/EMA_V5C": {
+  "trades": 61,
+  "net": 1158.0,
+  "gross": 1280.0,
+  "commission": 122.0,
+  "slippage_est_usd": 46.5,
+  "net_before_all_costs": 1326.5,
+  "win_rate": 0.47541,
+  "avg_win": 72.068966,
+  "avg_loss": 29.125,
+  "breakeven_win_rate": 0.287814,
+  "exit_reasons": {
+   "STOP": {
+    "count": 32,
+    "sum": -932.0
+   },
+   "TARGET": {
+    "count": 29,
+    "sum": 2090.0
+   }
+  },
+  "stop_distance_pts": {
+   "p10": 2.75,
+   "median": 15.25,
+   "p90": 27.75
+  },
+  "cost_share_of_risk_median": 0.098361,
+  "losers_reaching_1R_in_favour": 0.21875,
+  "by_session": {
+   "ASIA": {
+    "count": 49,
+    "sum": 990.0
+   },
+   "NY_LUNCH": {
+    "count": 8,
+    "sum": 87.0
+   },
+   "NY_PM": {
+    "count": 4,
+    "sum": 81.0
+   }
+  },
+  "by_direction": {
+   "-1": {
+    "count": 32,
+    "sum": 948.5
+   },
+   "1": {
+    "count": 29,
+    "sum": 209.5
+   }
+  },
+  "simulator_check": {
+   "exit_reason_agreement": 1.0,
+   "sim_net": 1158.0,
+   "engine_net": 1158.0
+  },
+  "random_entry_same_exits": {
+   "runs": 200,
+   "mean_net_per_trade": -2.612213,
+   "p95": 7.920902,
+   "actual_mean_net_per_trade": 18.983607,
+   "percentile_of_actual": 1.0
+  },
+  "same_entries_flipped_direction_mean": -14.360656,
+  "entry_delay_mean_net": {
+   "0": 18.983607,
+   "1": 20.336066,
+   "3": 14.97541,
+   "5": 12.0
+  },
+  "stop_buffer_mean_net": {
+   "0": 18.983607,
+   "2": 19.409836,
+   "4": 19.42623,
+   "8": 20.04918
+  },
+  "stopped_then_target_within_4h_share": 0.8125
+ },
+ "DEV/ICT_MTF": {
+  "trades": 64,
+  "net": 1727.0,
+  "gross": 1855.0,
+  "commission": 128.0,
+  "slippage_est_usd": 54.5,
+  "net_before_all_costs": 1909.5,
+  "win_rate": 0.296875,
+  "avg_win": 443.684211,
+  "avg_loss": 148.955556,
+  "breakeven_win_rate": 0.251342,
+  "exit_reasons": {
+   "END_OF_DATA": {
+    "count": 1,
+    "sum": 234.0
+   },
+   "STOP": {
+    "count": 45,
+    "sum": -6703.0
+   },
+   "TARGET": {
+    "count": 18,
+    "sum": 8196.0
+   }
+  },
+  "stop_distance_pts": {
+   "p10": 17.075,
+   "median": 56.25,
+   "p90": 188.875
+  },
+  "cost_share_of_risk_median": 0.026671,
+  "losers_reaching_1R_in_favour": 0.244444,
+  "by_session": {
+   "ASIA": {
+    "count": 15,
+    "sum": -484.0
+   },
+   "CLOSE": {
+    "count": 1,
+    "sum": -103.0
+   },
+   "LONDON": {
+    "count": 19,
+    "sum": -881.5
+   },
+   "NY_AM": {
+    "count": 11,
+    "sum": 706.0
+   },
+   "NY_LUNCH": {
+    "count": 4,
+    "sum": 2074.5
+   },
+   "NY_PM": {
+    "count": 6,
+    "sum": 226.0
+   },
+   "NY_PRE": {
+    "count": 8,
+    "sum": 189.0
+   }
+  },
+  "by_direction": {
+   "-1": {
+    "count": 43,
+    "sum": 2224.0
+   },
+   "1": {
+    "count": 21,
+    "sum": -497.0
+   }
+  },
+  "simulator_check": {
+   "exit_reason_agreement": 1.0,
+   "sim_net": 1727.5,
+   "engine_net": 1727.0
+  },
+  "random_entry_same_exits": {
+   "runs": 200,
+   "mean_net_per_trade": 3.194922,
+   "p95": 84.602734,
+   "actual_mean_net_per_trade": 26.984375,
+   "percentile_of_actual": 0.7
+  },
+  "same_entries_flipped_direction_mean": -54.929688,
+  "entry_delay_mean_net": {
+   "0": 26.992188,
+   "1": 42.421875,
+   "3": 42.382812,
+   "5": 30.578125
+  },
+  "stop_buffer_mean_net": {
+   "0": 26.992188,
+   "2": 25.28125,
+   "4": 25.359375,
+   "8": 27.679688
+  },
+  "stopped_then_target_within_4h_share": 0.155556
+ },
+ "VAL/EMA_V5B": {
+  "trades": 38,
+  "net": 234.5,
+  "gross": 310.5,
+  "commission": 76.0,
+  "slippage_est_usd": 32.0,
+  "net_before_all_costs": 342.5,
+  "win_rate": 0.315789,
+  "avg_win": 91.333333,
+  "avg_loss": 33.134615,
+  "breakeven_win_rate": 0.26621,
+  "exit_reasons": {
+   "STOP": {
+    "count": 26,
+    "sum": -861.5
+   },
+   "TARGET": {
+    "count": 12,
+    "sum": 1096.0
+   }
+  },
+  "stop_distance_pts": {
+   "p10": 6.15,
+   "median": 20.375,
+   "p90": 28.225
+  },
+  "cost_share_of_risk_median": 0.073689,
+  "losers_reaching_1R_in_favour": 0.423077,
+  "by_session": {
+   "ASIA": {
+    "count": 17,
+    "sum": 101.5
+   },
+   "CLOSE": {
+    "count": 2,
+    "sum": -22.0
+   },
+   "LONDON": {
+    "count": 15,
+    "sum": -30.5
+   },
+   "NY_AM": {
+    "count": 1,
+    "sum": 105.0
+   },
+   "NY_PM": {
+    "count": 2,
+    "sum": -24.5
+   },
+   "NY_PRE": {
+    "count": 1,
+    "sum": 105.0
+   }
+  },
+  "by_direction": {
+   "-1": {
+    "count": 35,
+    "sum": 285.5
+   },
+   "1": {
+    "count": 3,
+    "sum": -51.0
+   }
+  },
+  "simulator_check": {
+   "exit_reason_agreement": 1.0,
+   "sim_net": 234.5,
+   "engine_net": 234.5
+  },
+  "random_entry_same_exits": {
+   "runs": 200,
+   "mean_net_per_trade": -7.585855,
+   "p95": 7.034211,
+   "actual_mean_net_per_trade": 6.171053,
+   "percentile_of_actual": 0.93
+  },
+  "same_entries_flipped_direction_mean": 3.592105,
+  "entry_delay_mean_net": {
+   "0": 6.171053,
+   "1": -6.460526,
+   "3": 3.131579,
+   "5": -5.539474
+  },
+  "stop_buffer_mean_net": {
+   "0": 6.171053,
+   "2": 6.605263,
+   "4": 6.631579,
+   "8": 2.960526
+  },
+  "stopped_then_target_within_4h_share": 0.653846
+ },
+ "VAL/EMA_V5C": {
+  "trades": 12,
+  "net": 73.5,
+  "gross": 97.5,
+  "commission": 24.0,
+  "slippage_est_usd": 10.5,
+  "net_before_all_costs": 108.0,
+  "win_rate": 0.25,
+  "avg_win": 94.0,
+  "avg_loss": 23.166667,
+  "breakeven_win_rate": 0.197724,
+  "exit_reasons": {
+   "STOP": {
+    "count": 9,
+    "sum": -208.5
+   },
+   "TARGET": {
+    "count": 3,
+    "sum": 282.0
+   }
+  },
+  "stop_distance_pts": {
+   "p10": 3.175,
+   "median": 9.125,
+   "p90": 27.25
+  },
+  "cost_share_of_risk_median": 0.165158,
+  "losers_reaching_1R_in_favour": 0.555556,
+  "by_session": {
+   "ASIA": {
+    "count": 12,
+    "sum": 73.5
+   }
+  },
+  "by_direction": {
+   "-1": {
+    "count": 9,
+    "sum": 124.5
+   },
+   "1": {
+    "count": 3,
+    "sum": -51.0
+   }
+  },
+  "simulator_check": {
+   "exit_reason_agreement": 1.0,
+   "sim_net": 73.5,
+   "engine_net": 73.5
+  },
+  "random_entry_same_exits": {
+   "runs": 200,
+   "mean_net_per_trade": -2.425833,
+   "p95": 23.404167,
+   "actual_mean_net_per_trade": 6.125,
+   "percentile_of_actual": 0.73
+  },
+  "same_entries_flipped_direction_mean": 3.416667,
+  "entry_delay_mean_net": {
+   "0": 6.125,
+   "1": 9.666667,
+   "3": 21.583333,
+   "5": -4.666667
+  },
+  "stop_buffer_mean_net": {
+   "0": 6.125,
+   "2": 5.875,
+   "4": 5.625,
+   "8": -6.666667
+  },
+  "stopped_then_target_within_4h_share": 1.0
+ },
+ "VAL/ICT_MTF": {
+  "trades": 10,
+  "net": 1645.0,
+  "gross": 1665.0,
+  "commission": 20.0,
+  "slippage_est_usd": 8.5,
+  "net_before_all_costs": 1673.5,
+  "win_rate": 0.3,
+  "avg_win": 1034.166667,
+  "avg_loss": 208.214286,
+  "breakeven_win_rate": 0.167593,
+  "exit_reasons": {
+   "END_OF_DATA": {
+    "count": 1,
+    "sum": 1458.0
+   },
+   "STOP": {
+    "count": 7,
+    "sum": -1457.5
+   },
+   "TARGET": {
+    "count": 2,
+    "sum": 1644.5
+   }
+  },
+  "stop_distance_pts": {
+   "p10": 48.5,
+   "median": 89.875,
+   "p90": 300.85
+  },
+  "cost_share_of_risk_median": 0.016788,
+  "losers_reaching_1R_in_favour": 0.428571,
+  "by_session": {
+   "ASIA": {
+    "count": 2,
+    "sum": 993.5
+   },
+   "LONDON": {
+    "count": 3,
+    "sum": -366.5
+   },
+   "NY_AM": {
+    "count": 3,
+    "sum": 608.0
+   },
+   "NY_PM": {
+    "count": 1,
+    "sum": 578.5
+   },
+   "NY_PRE": {
+    "count": 1,
+    "sum": -168.5
+   }
+  },
+  "by_direction": {
+   "-1": {
+    "count": 6,
+    "sum": 2359.5
+   },
+   "1": {
+    "count": 4,
+    "sum": -714.5
+   }
+  },
+  "simulator_check": {
+   "exit_reason_agreement": 1.0,
+   "sim_net": 1645.5,
+   "engine_net": 1645.0
+  },
+  "random_entry_same_exits": {
+   "runs": 200,
+   "mean_net_per_trade": 117.81325,
+   "p95": 457.05,
+   "actual_mean_net_per_trade": 164.5,
+   "percentile_of_actual": 0.57
+  },
+  "same_entries_flipped_direction_mean": -184.85,
+  "entry_delay_mean_net": {
+   "0": 164.55,
+   "1": 160.05,
+   "3": 158.7,
+   "5": 165.7
+  },
+  "stop_buffer_mean_net": {
+   "0": 164.55,
+   "2": 164.45,
+   "4": 164.35,
+   "8": 164.15
+  },
+  "stopped_then_target_within_4h_share": 0.142857
+ },
+ "EXPLORATORY_2025/EMA_V5B": {
+  "trades": 446,
+  "net": -570.0,
+  "gross": 322.0,
+  "commission": 892.0,
+  "slippage_est_usd": 373.0,
+  "net_before_all_costs": 695.0,
+  "win_rate": 0.327354,
+  "avg_win": 41.503425,
+  "avg_loss": 22.098333,
+  "breakeven_win_rate": 0.347448,
+  "exit_reasons": {
+   "STOP": {
+    "count": 300,
+    "sum": -6629.5
+   },
+   "TARGET": {
+    "count": 146,
+    "sum": 6059.5
+   }
+  },
+  "stop_distance_pts": {
+   "p10": 2.0,
+   "median": 9.0,
+   "p90": 20.0
+  },
+  "cost_share_of_risk_median": 0.166667,
+  "losers_reaching_1R_in_favour": 0.293333,
+  "by_session": {
+   "ASIA": {
+    "count": 179,
+    "sum": 322.0
+   },
+   "CLOSE": {
+    "count": 16,
+    "sum": 44.5
+   },
+   "LONDON": {
+    "count": 98,
+    "sum": -312.5
+   },
+   "NY_AM": {
+    "count": 28,
+    "sum": -188.5
+   },
+   "NY_LUNCH": {
+    "count": 31,
+    "sum": -358.0
+   },
+   "NY_PM": {
+    "count": 58,
+    "sum": -67.0
+   },
+   "NY_PRE": {
+    "count": 36,
+    "sum": -10.5
+   }
+  },
+  "by_direction": {
+   "-1": {
+    "count": 84,
+    "sum": -338.5
+   },
+   "1": {
+    "count": 362,
+    "sum": -231.5
+   }
+  },
+  "simulator_check": {
+   "exit_reason_agreement": 1.0,
+   "sim_net": -570.0,
+   "engine_net": -570.0
+  },
+  "random_entry_same_exits": {
+   "runs": 200,
+   "mean_net_per_trade": -3.175656,
+   "p95": -0.72074,
+   "actual_mean_net_per_trade": -1.278027,
+   "percentile_of_actual": 0.865
+  },
+  "same_entries_flipped_direction_mean": -5.550448,
+  "entry_delay_mean_net": {
+   "0": -1.278027,
+   "1": 0.303812,
+   "3": 0.036996,
+   "5": -0.363229
+  },
+  "stop_buffer_mean_net": {
+   "0": -1.278027,
+   "2": -1.575112,
+   "4": -1.258969,
+   "8": 0.221973
+  },
+  "stopped_then_target_within_4h_share": 0.646667
+ },
+ "EXPLORATORY_2025/EMA_V5C": {
+  "trades": 158,
+  "net": -326.5,
+  "gross": -10.5,
+  "commission": 316.0,
+  "slippage_est_usd": 133.0,
+  "net_before_all_costs": 122.5,
+  "win_rate": 0.316456,
+  "avg_win": 38.86,
+  "avg_loss": 21.013889,
+  "breakeven_win_rate": 0.350969,
+  "exit_reasons": {
+   "STOP": {
+    "count": 108,
+    "sum": -2269.5
+   },
+   "TARGET": {
+    "count": 50,
+    "sum": 1943.0
+   }
+  },
+  "stop_distance_pts": {
+   "p10": 2.25,
+   "median": 8.75,
+   "p90": 18.75
+  },
+  "cost_share_of_risk_median": 0.171429,
+  "losers_reaching_1R_in_favour": 0.305556,
+  "by_session": {
+   "ASIA": {
+    "count": 108,
+    "sum": 153.5
+   },
+   "NY_LUNCH": {
+    "count": 38,
+    "sum": -472.5
+   },
+   "NY_PM": {
+    "count": 12,
+    "sum": -7.5
+   }
+  },
+  "by_direction": {
+   "-1": {
+    "count": 27,
+    "sum": -211.5
+   },
+   "1": {
+    "count": 131,
+    "sum": -115.0
+   }
+  },
+  "simulator_check": {
+   "exit_reason_agreement": 1.0,
+   "sim_net": -326.5,
+   "engine_net": -326.5
+  },
+  "random_entry_same_exits": {
+   "runs": 200,
+   "mean_net_per_trade": -2.695506,
+   "p95": 1.533228,
+   "actual_mean_net_per_trade": -2.066456,
+   "percentile_of_actual": 0.59
+  },
+  "same_entries_flipped_direction_mean": -5.721519,
+  "entry_delay_mean_net": {
+   "0": -2.066456,
+   "1": 0.420886,
+   "3": 0.689873,
+   "5": 0.664557
+  },
+  "stop_buffer_mean_net": {
+   "0": -2.066456,
+   "2": -2.787975,
+   "4": -1.487342,
+   "8": -0.028481
+  },
+  "stopped_then_target_within_4h_share": 0.666667
+ },
+ "EXPLORATORY_2025/ICT_MTF": {
+  "trades": 97,
+  "net": 1066.5,
+  "gross": 1260.5,
+  "commission": 194.0,
+  "slippage_est_usd": 82.5,
+  "net_before_all_costs": 1343.0,
+  "win_rate": 0.298969,
+  "avg_win": 213.810345,
+  "avg_loss": 75.5,
+  "breakeven_win_rate": 0.260965,
+  "exit_reasons": {
+   "STOP": {
+    "count": 68,
+    "sum": -5134.0
+   },
+   "TARGET": {
+    "count": 29,
+    "sum": 6200.5
+   }
+  },
+  "stop_distance_pts": {
+   "p10": 9.8,
+   "median": 26.0,
+   "p90": 72.5
+  },
+  "cost_share_of_risk_median": 0.057692,
+  "losers_reaching_1R_in_favour": 0.279412,
+  "by_session": {
+   "ASIA": {
+    "count": 31,
+    "sum": 1470.0
+   },
+   "CLOSE": {
+    "count": 2,
+    "sum": 62.0
+   },
+   "LONDON": {
+    "count": 19,
+    "sum": -458.5
+   },
+   "NY_AM": {
+    "count": 18,
+    "sum": 250.0
+   },
+   "NY_LUNCH": {
+    "count": 6,
+    "sum": -124.5
+   },
+   "NY_PM": {
+    "count": 12,
+    "sum": 209.0
+   },
+   "NY_PRE": {
+    "count": 9,
+    "sum": -341.5
+   }
+  },
+  "by_direction": {
+   "-1": {
+    "count": 27,
+    "sum": -344.5
+   },
+   "1": {
+    "count": 70,
+    "sum": 1411.0
+   }
+  },
+  "simulator_check": {
+   "exit_reason_agreement": 1.0,
+   "sim_net": 1066.5,
+   "engine_net": 1066.5
+  },
+  "random_entry_same_exits": {
+   "runs": 200,
+   "mean_net_per_trade": -6.087784,
+   "p95": 22.317526,
+   "actual_mean_net_per_trade": 10.994845,
+   "percentile_of_actual": 0.845
+  },
+  "same_entries_flipped_direction_mean": 14.938144,
+  "entry_delay_mean_net": {
+   "0": 10.994845,
+   "1": 13.840206,
+   "3": 2.654639,
+   "5": 6.953608
+  },
+  "stop_buffer_mean_net": {
+   "0": 10.994845,
+   "2": 11.57732,
+   "4": 13.417526,
+   "8": 13.912371
+  },
+  "stopped_then_target_within_4h_share": 0.191176
+ }
+}

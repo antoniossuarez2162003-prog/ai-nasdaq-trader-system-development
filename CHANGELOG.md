@@ -3,6 +3,36 @@
 All changes are in `unified_trader\`. The original research is unchanged (337 of 337 files verified against the
 SHA-256 manifest). Dates are UTC.
 
+## Phase N — quantitative edge discovery — 2026-12-21
+
+### Result
+* **No defensible MNQ edge was found.** 14 pre-registered hypotheses and 2 benchmarks were tested on two genuine
+  MNQ samples (2025 MNQU25 and 2026 MNQZ26). No hypothesis passed in both samples. H02 (intraday momentum)
+  passed in 2025 only: Holm-adjusted p 0.50, and it lost in 2026. See `docs/phase_n/PHASE_N_REPORT.md` and
+  `PHASE_N_RESULTS.md`.
+* The final holdout stayed locked: it was not reused for optimization or selection.
+
+### Added
+* `2b4f216` Pre-registration, before any real-data evaluation:
+  * `docs/phase_n/HYPOTHESIS_REGISTRY.md`;
+  * the event-study pipeline (`research/eventstudy.py`), hypothesis detectors (`research/hypotheses.py`) and
+    bracket simulator (`research/bracket.py`);
+  * the quarantine guard for the holdout window (`data/registry.guard`, `DATA_INTEGRITY` exemption logged);
+  * `tools/phase_n_runs.py`;
+  * 26 tests: `test_phase_n.py` and `test_quarantine.py`.
+* Phase N documents:
+  * `DATA05_ROLL_INVESTIGATION.md`: DATA-05 confirmed across sources;
+  * `DATA_INTEGRITY_PHASE_N.md`;
+  * `FAILURE_ANALYSIS.md`;
+  * `ICT_MTF_WEAKNESSES.md`;
+  * `PHASE_N_RESULTS.md`;
+  * `PHASE_N_REPORT.md`.
+* Results: `reports/phase_n/*.json`, plus daily regime tables.
+
+### Changed
+* AUDIT_REPORT DATA-05 is now **CONFIRMED**: unadjusted Z26→H27 switch at 2026-12-14 23:01 UTC, spread
+  +272.6 pt. The v2.0 holdout verdict is unchanged.
+
 ## 2.0.0 — 2026-12-21
 
 ### Holdout and results

@@ -428,16 +428,40 @@ def _evaluate_candidates(df, a, b, cands):
     return t, trades
 
 
+HOLDOUT_WARMUP_DAYS = 21          # same warm-up as the DEV/VAL suites (PREREGISTRATION.md amendment A3)
+
+
+def _warm_window(eval_key, split_name):
+    """Evaluation frame for a pre-registered window: indicator warm-up from the in-sample MNQ Dec-26 bars
+    before the window, then the window's own bars. Only [a, b) is evaluated (evaluate_window/walk_forward)."""
+    from nasdaq_trader.research.holdout import warmup_frame
+    warm_src, warm_prov = load("MNQZ26_EXT")
+    eval_src, eval_prov = load(eval_key)
+    s = split(split_name)
+    a, b = pd.Timestamp(s.start_utc), pd.Timestamp(s.end_utc)
+    df, info = warmup_frame(warm_src, eval_src, a, b, HOLDOUT_WARMUP_DAYS)
+    info.update({"warmup_days": HOLDOUT_WARMUP_DAYS, "warm_dataset": "MNQZ26_EXT", "warm_sha256": warm_prov.sha256,
+                 "eval_dataset": eval_key, "eval_sha256": eval_prov.sha256})
+    return df, a, b, info
+
+
 def stage_holdout_dryrun():
-    """Exercise the exact holdout code path on the VAL window (no holdout data is read) so that the one-shot
-    holdout cannot fail on a code error after its lock is written."""
+    """Exercise the exact holdout code path on the VAL window (no holdout prices or results are read) so that
+    the one-shot holdout cannot fail on a code error after its lock is written."""
     cands = [r["strategy"] for r in screening() if r["holdout_candidate"]]
-    df_all, prov = load("MNQZ26_EXT")
-    df, a, b = window(df_all, "VAL_2026", 0)          # same no-warm-up handling as the holdout
+    df, a, b, info = _warm_window("MNQZ26_EXT", "VAL_2026")
     t, _ = _evaluate_candidates(df, a, b, cands)
+    ext, _ = load("MNQZ26_EXT")                       # structural preflight only: columns, dtypes, timezone
+    proxy, _ = load("NQ_PROXY_DEC26")
+    preflight = {"columns_equal": list(ext.columns) == list(proxy.columns),
+                 "dtypes_equal": [str(d) for d in ext.dtypes] == [str(d) for d in proxy.dtypes],
+                 "tz_equal": str(ext.index.tz) == str(proxy.index.tz)}
     dump("holdout_dryrun_on_VAL.json", {"note": "code-path check only; VAL data, not the holdout",
-                                        "dataset_sha256": prov.sha256, "window": [str(a), str(b)], "candidates": cands,
+                                        "window": [str(a), str(b)], "warmup": info, "candidates": cands,
+                                        "holdout_structural_preflight": preflight,
                                         "rows": t.to_dict(orient="records")})
+    if not all(preflight.values()):
+        raise SystemExit(f"holdout preflight failed: {preflight}")
 
 
 def stage_holdout(confirm: bool):
@@ -447,10 +471,9 @@ def stage_holdout(confirm: bool):
     if not confirm:
         raise SystemExit("Pass --confirm-holdout to evaluate the holdout (one time only).")
     cands = [r["strategy"] for r in screening() if r["holdout_candidate"]]
+    df, a, b, info = _warm_window("NQ_PROXY_DEC26", "HOLDOUT_NQ_PROXY")   # data/frame errors stop before the lock
     flag.write_text(json.dumps({"time": str(pd.Timestamp.now(tz="UTC")), "candidates": cands}))
     try:
-        df_all, prov = load("NQ_PROXY_DEC26")
-        df, a, b = window(df_all, "HOLDOUT_NQ_PROXY", 0)   # proxy file begins at the holdout start: no warm-up available
         t, trades = _evaluate_candidates(df, a, b, cands)
     except Exception:
         with flag.open("a", encoding="utf-8") as fh:     # a failure after the lock stays on record
@@ -460,7 +483,7 @@ def stage_holdout(confirm: bool):
         if len(tr):
             tr.to_csv(OUT / f"trades_HOLDOUT_{name}.csv", index=False)
     t.to_csv(OUT / "holdout_results.csv", index=False)
-    dump("holdout_results.json", {"dataset_sha256": prov.sha256, "window": [str(a), str(b)], "candidates": cands,
+    dump("holdout_results.json", {"window": [str(a), str(b)], "warmup": info, "candidates": cands,
                                   "rows": t.to_dict(orient="records")})
 
 

@@ -88,3 +88,18 @@ Recorded after the DEV/VAL/screening run and before the holdout:
 * So the NQ proxy holdout is the only data none of the candidates has been fitted, tuned or checked on. It is
   evaluated once, with the §5 rule as written. The screening result (candidates: EMA_V5B, EMA_V5C, ICT_MTF) is
   recorded in `reports/real/screening.json` and is not changed.
+
+**A3 — 2026-12-21, indicator warm-up for the holdout (evaluation mechanics only; no holdout results seen).**
+The holdout dry run (the holdout code path run on the VAL week) started the window cold, as the NQ proxy file
+begins at the holdout start. With no warm-up, EMA_V5B and EMA_V5C produced **0 trades** on VAL (38 and 12 with the
+suite's 21-day warm-up), and ICT_MTF 8 instead of 10. The cause: the V5 family takes its bias from a 1H EMA200 with
+`min_periods=200` (as in the frozen original), so about 200 hourly bars, roughly nine sessions, pass before it can
+trade. A cold start would have silenced the EMA candidates for about half of the four-week holdout: a test of the
+code's start-up, not of the strategies.
+Change: the holdout frame is built by `research.holdout.warmup_frame` from 21 days of `MNQZ26_EXT` bars before
+2026-11-22 (DEV/VAL data, already in-sample) followed by the NQ proxy bars in the holdout window. This is the same
+21-day warm-up the DEV and VAL suites use. `evaluate_window` and `walk_forward` keep only signals and trades inside
+the window, so warm-up bars seed indicators and nothing else. The seam (MNQ to NQ, the same Dec-26 contract month on
+the same index) and its price gap are recorded in `holdout_results.json`. The dry run now uses the same function and
+must reproduce the VAL suite figures. The holdout window, candidates, costs, folds and the §5 acceptance rule are
+unchanged. The frame is built before the holdout lock is written, so a data or frame error cannot use up the holdout.

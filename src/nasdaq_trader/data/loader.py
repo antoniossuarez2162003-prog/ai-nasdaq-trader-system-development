@@ -96,3 +96,32 @@ def write_ninjatrader(df: pd.DataFrame, path: str | Path) -> None:
     with open(path, "w", encoding="utf-8", newline="\n") as fh:
         for t, r in zip(df.index, df.itertuples(index=False)):
             fh.write(f"{t.strftime('%Y%m%d %H%M%S')};{_num(r.open)};{_num(r.high)};{_num(r.low)};{_num(r.close)};{int(r.volume)}\n")
+
+
+def restore_tick_precision(df: pd.DataFrame, tick: float = 0.25, decimals: int = 1) -> tuple[pd.DataFrame, dict]:
+    """Undo a source that printed on-grid prices with too few decimals (e.g. 25625.25 -> 25625.2).
+
+    Snaps to the tick grid ONLY if every off-grid price is explained by rounding an on-grid price
+    to ``decimals`` places (|residual| <= 0.5 * 10**-decimals, which must be < tick / 2 so the snap
+    is unique). Anything else raises ValueError: genuinely off-grid data is never "repaired".
+    Returns the corrected copy and a report for provenance.
+    """
+    bound = 0.5 * 10 ** (-decimals) + 1e-9
+    if bound >= tick / 2:
+        raise ValueError("decimals too coarse for a unique snap to the tick grid")
+    cols = ["open", "high", "low", "close"]
+    px = df[cols].to_numpy(dtype=float)
+    snapped = np.round(px / tick) * tick
+    resid = np.abs(px - snapped)
+    off = resid > 1e-9
+    if (resid > bound).any():
+        worst = float(resid.max())
+        raise ValueError(f"off-grid residual {worst:.6f} exceeds rounding bound {bound:.6f}: not a precision artefact")
+    # every snapped value must print back to the observed value at the source's precision
+    if off.any() and not np.allclose(np.round(snapped[off], decimals), np.round(px[off], decimals), atol=1e-9):
+        raise ValueError("snapped prices do not round back to the observed values")
+    out = df.copy()
+    out[cols] = snapped
+    rep = {"prices": int(px.size), "corrected": int(off.sum()), "max_correction_points": float(resid.max()),
+           "rule": f"snap to {tick} grid; source rounded to {decimals} decimal(s)"}
+    return out, rep

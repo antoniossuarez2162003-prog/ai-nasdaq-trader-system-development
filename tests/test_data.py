@@ -216,3 +216,23 @@ def test_writer_roundtrip_exact(tmp_path):
     write_ninjatrader(df, f)
     back, _ = load_ninjatrader(f, kind="SYNTHETIC")
     assert (back[["open", "high", "low", "close"]].to_numpy() == df[["open", "high", "low", "close"]].to_numpy()).all()
+
+
+def test_restore_tick_precision_recovers_one_decimal_rounding():
+    import numpy as np
+    import pandas as pd
+    import pytest
+
+    from nasdaq_trader.data.loader import restore_tick_precision
+
+    true = pd.DataFrame({"open": [25625.25, 25567.75, 25600.0], "high": [25626.5, 25568.25, 25600.5],
+                         "low": [25625.0, 25567.5, 25599.75], "close": [25625.75, 25568.0, 25600.25]})
+    printed = true.round(1)                      # what a 1-decimal source shows (x.25 -> x.2, x.75 -> x.8)
+    fixed, rep = restore_tick_precision(printed)
+    assert np.array_equal(fixed.to_numpy(), true.to_numpy())
+    assert rep["corrected"] > 0 and rep["max_correction_points"] <= 0.05 + 1e-9
+
+    bad = true.copy()
+    bad.loc[0, "close"] = 25625.13                # genuinely off grid: must not be "repaired"
+    with pytest.raises(ValueError):
+        restore_tick_precision(bad)

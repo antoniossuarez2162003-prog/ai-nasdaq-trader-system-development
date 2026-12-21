@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 import contextlib
+import dataclasses
 import csv
 import hashlib
 import importlib.util
@@ -31,7 +32,7 @@ import pandas as pd  # noqa: E402
 
 from nasdaq_trader.backtest.engine import run_backtest  # noqa: E402
 from nasdaq_trader.contracts import MNQ  # noqa: E402
-from nasdaq_trader.data.loader import load_ninjatrader  # noqa: E402
+from nasdaq_trader.data.loader import load_ninjatrader, restore_tick_precision  # noqa: E402
 from nasdaq_trader.data.registry import DATASETS, split  # noqa: E402
 from nasdaq_trader.data.validation import validate  # noqa: E402
 from nasdaq_trader.execution.sim_broker import CostModel, FillModel  # noqa: E402
@@ -47,6 +48,7 @@ FROZEN_DOC = {  # PROJECT_STATE.md (zero commission, 1-tick slippage)
 }
 LEGACY_MODULE = {"V5": "ema_experimental_v5", "V5B": "ema_experimental_v5b", "V5C": "ema_experimental_v5c"}
 _CACHE: dict = {}
+PRECISION_REPAIRS: dict = {}
 
 
 def log(*a):
@@ -65,7 +67,17 @@ def load(key):
     if key not in _CACHE:
         spec = DATASETS[key]
         inst = "NQ" if spec.kind == "NQ_PROXY" else "MNQ"
-        _CACHE[key] = load_ninjatrader(ROOT / spec.path, instrument=inst, kind=spec.kind, notes=spec.notes)
+        df, prov = load_ninjatrader(ROOT / spec.path, instrument=inst, kind=spec.kind, notes=spec.notes)
+        if spec.kind == "NQ_PROXY":
+            # source printed quarter-tick prices with 1 decimal (25625.25 -> 25625.2); restore exactly or fail
+            raw_rep = validate(df, MNQ)
+            df, rep = restore_tick_precision(df, tick=MNQ.tick_size, decimals=1)
+            rep["raw_validation_errors"] = raw_rep.errors
+            PRECISION_REPAIRS[key] = rep
+            prov = dataclasses.replace(prov, notes=tuple(prov.notes) + (
+                f"PRICE PRECISION RESTORED: {rep['corrected']} of {rep['prices']} prices snapped to the "
+                f"{MNQ.tick_size} grid (max correction {rep['max_correction_points']:.2f} pt); raw file unchanged",))
+        _CACHE[key] = (df, prov)
     return _CACHE[key]
 
 
@@ -110,6 +122,7 @@ def stage_validate():
         out["NQ_PROXY_LARGEST_OPEN_GAPS"] = [{"time": str(t), "gap_points": float(v)} for t, v in top.items()]
     except Exception as e:
         out["NQ_PROXY_LARGEST_OPEN_GAPS"] = {"error": repr(e)}
+    out["PRECISION_REPAIRS"] = PRECISION_REPAIRS
     dump("data_validation.json", out)
 
 
@@ -118,7 +131,7 @@ SAFE_NODES = (ast.Import, ast.ImportFrom, ast.FunctionDef, ast.ClassDef, ast.Ass
 
 
 def import_safe(path: Path) -> tuple[bool, str]:
-    tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
+    tree = ast.parse(path.read_text(encoding="utf-8-sig", errors="replace"))  # originals may carry a UTF-8 BOM
     for node in tree.body:
         if isinstance(node, ast.If) and "__name__" in ast.dump(node.test):
             continue
@@ -436,7 +449,7 @@ def stage_integrity():
         for row in rd:
             n += 1
             keys = {k.lower(): v for k, v in row.items()}
-            rel = keys.get("relativepath") or keys.get("path") or keys.get("file")
+            rel = keys.get("relative_path") or keys.get("relativepath") or keys.get("path") or keys.get("file")
             want = (keys.get("sha256") or keys.get("hash") or "").lower()
             p = ROOT / rel if rel and not os.path.isabs(rel) else Path(rel)
             if not p.exists():

@@ -66,3 +66,14 @@ the conclusion is **"no demonstrated edge"**. No further holdout looks will be t
 The setup-quality score and ML models are fitted only on DEV trades and evaluated on VAL.
 A more complex model is used only if it beats a simpler one out-of-sample (see `ml/compare.py`).
 None of these can change risk limits.
+
+## 7. Amendments (recorded before the holdout is evaluated)
+
+**A1 — 2026-12-21, NQ proxy price precision (data format only; no holdout results seen).**
+Validation of `NQ_PROXY_DEC26` found 49,705 of 103,012 prices off the 0.25 tick grid. Every one is off by
+exactly 0.05 pt (e.g. `25625.2`, `25567.8`): the public source printed quarter-tick prices with one decimal.
+Because 0.05 < 0.125 (half a tick) the original price is recovered uniquely by snapping to the grid.
+`restore_tick_precision` performs this snap only when every residual fits that explanation and raises
+otherwise; the raw file is unchanged and the correction is recorded in the dataset provenance and in
+`reports/real/data_validation.json`. The holdout window, hypotheses, costs and acceptance rule are unchanged.
+The check that found this computed price residuals only — no returns, signals or trade results.

@@ -103,3 +103,32 @@ the window, so warm-up bars seed indicators and nothing else. The seam (MNQ to N
 the same index) and its price gap are recorded in `holdout_results.json`. The dry run now uses the same function and
 must reproduce the VAL suite figures. The holdout window, candidates, costs, folds and the §5 acceptance rule are
 unchanged. The frame is built before the holdout lock is written, so a data or frame error cannot use up the holdout.
+
+## 8. Outcome (recorded after the single holdout evaluation)
+
+Evaluated once on 2026-12-21 at 03:55:12 UTC (`reports/real/HOLDOUT_EVALUATED.lock`). The window, candidates, costs
+and §5 rule are as pre-registered, with the A3 warm-up.
+
+| Candidate | Trades | Net (base) | Expectancy | PF | Net (stress) | WF folds + | p (Holm) | Accepted |
+|---|---|---|---|---|---|---|---|---|
+| EMA_V5B | 91 | −$1,454.00 | −$15.98 [95% CI −31.38, −2.41] | 0.49 | −$1,626.00 | 1 of 4 | 1.00 | **NO** |
+| EMA_V5C | 28 | −$290.50 | −$10.38 [−26.36, +8.25] | 0.59 | −$337.50 | 1 of 4 | 1.00 | **NO** |
+| ICT_MTF | 25 | −$1,597.00 | −$63.88 [−233.25, +109.82] | 0.70 | −$1,633.00 | 1 of 4 | 1.00 | **NO** |
+
+**Conclusion: no demonstrated edge.** No candidate meets any part of the acceptance rule except the trade count (EMA_V5B).
+For EMA_V5B the whole 95% interval of expectancy is below zero.
+
+Disclosures found after the evaluation (`reports/real/holdout_disclosure_diagnostics.json`). They do not change
+the verdict:
+* **Probable unadjusted contract roll in the NQ proxy.** The proxy is an NQ1 *continuous* series. At the
+  2026-12-14 23:01 UTC session open it jumps +216.75 pts (about 0.8 %), matching the Dec→Mar calendar spread in the
+  roll week before the 2026-12-18 expiry. From that bar on the proxy is most likely the March contract. Two holdout
+  trades were open across the jump: EMA_V5B lost $448.50 and ICT_MTF lost $341.50. Without them, EMA_V5B is still
+  −$1,005.50 and ICT_MTF −$1,255.50.
+* The seam from MNQ warm-up to the NQ proxy has a 273.25-pt gap over the weekend of 2026-11-20 to 11-22.
+  Excluding the first holdout session changes nothing for the EMA strategies (0 trades in it); ICT_MTF becomes
+  −$1,427.
+* This holdout is four weeks of one market regime. "No demonstrated edge" means the evidence does not support an
+  edge. It does not prove that none exists.
+
+No further holdout looks will be taken on this data (§5).

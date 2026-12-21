@@ -7,7 +7,8 @@ by then. Levels used to judge a 5M bar k are taken as of the PREVIOUS 5M close
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
@@ -35,6 +36,10 @@ class FeatureContext:
     et_mod: np.ndarray       # ET minute-of-day of each 5M bar's LAST minute open
     tdate: np.ndarray
     session: np.ndarray
+
+    # diagnostics only (never affect signals): why candidate setups were dropped
+    emit_stats: Counter = field(default_factory=Counter)
+    rejected_risk_points: dict = field(default_factory=lambda: defaultdict(list))
 
     @classmethod
     def build(cls, m1: pd.DataFrame) -> FeatureContext:
@@ -69,6 +74,7 @@ class FeatureContext:
         from ..execution.orders import OrderType
         p = int(self.m5_pos_in_m1[k])
         if p >= len(self.m1):
+            self.emit_stats[(strat.name, "BEYOND_DATA")] += 1
             return None
         t = self.m1.index[p]
         ref = float(self.m1["close"].iat[p])
@@ -76,12 +82,17 @@ class FeatureContext:
         basis = entry_price if entry_price is not None else ref
         risk = (basis - stop) * direction
         if risk < 4 * MNQ.tick_size or risk > max_stop_points:
+            why = "STOP_TOO_TIGHT" if risk < 4 * MNQ.tick_size else "STOP_TOO_WIDE"
+            self.emit_stats[(strat.name, why)] += 1
+            self.rejected_risk_points[(strat.name, why)].append(float(risk))
             return None
         if target is not None:
             target = MNQ.round_down(target) if direction > 0 else MNQ.round_up(target)
             if (target - basis) * direction < risk:  # require at least 1:1 to a fixed target
+                self.emit_stats[(strat.name, "TARGET_BELOW_1R")] += 1
                 return None
             reward_risk = None
+        self.emit_stats[(strat.name, "EMITTED")] += 1
         return Signal(strat.name, strat.version, t, direction, float(stop),
                       entry_type=entry_type or OrderType.MARKET, entry_price=entry_price,
                       reward_risk=reward_risk, target=target, expiry_bars=expiry_bars, reference_price=ref,

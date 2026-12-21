@@ -440,6 +440,33 @@ def stage_holdout(confirm: bool):
                                   "rows": t.to_dict(orient="records")})
 
 
+# ------------------------------------------------------------------ funnel (diagnostic, DEV only)
+def stage_funnel():
+    """Why do candidate setups not become signals? Counts per strategy on DEV (no holdout data)."""
+    from nasdaq_trader.strategies.context import FeatureContext
+    from nasdaq_trader.strategies.registry import research_strategies
+    df, _ = load("MNQZ26_EXT")
+    w, a, b = window(df, "DEV_2026", warmup_days=21)
+    ctx = FeatureContext.build(w)
+    out = {}
+    for strat in research_strategies():
+        if not hasattr(strat, "_run"):
+            continue
+        sigs = strat.generate(w, ctx=ctx)
+        in_window = [x for x in sigs if a <= x.time < b]
+        st = {why: ctx.emit_stats[(strat.name, why)]
+              for why in ("EMITTED", "STOP_TOO_TIGHT", "STOP_TOO_WIDE", "TARGET_BELOW_1R", "BEYOND_DATA")}
+        wide = ctx.rejected_risk_points[(strat.name, "STOP_TOO_WIDE")]
+        st["signals_after_dedup_incl_warmup"] = len(sigs)
+        st["signals_in_dev_window"] = len(in_window)
+        st["rejected_wide_risk_points_q25_50_75"] = (
+            [round(float(q), 2) for q in np.quantile(wide, [0.25, 0.5, 0.75])] if wide else [])
+        out[strat.name] = st
+        log("[FUNNEL]", strat.name, st)
+    dump("strategy_funnel_dev.json", {"window": [str(a), str(b)], "note": "counts include the 21-day warm-up",
+                                      "strategies": out})
+
+
 # ------------------------------------------------------------------ integrity
 def stage_integrity():
     man = HERE / "audit" / "ORIGINAL_FILE_MANIFEST_SHA256.csv"
@@ -464,7 +491,8 @@ def stage_integrity():
 
 STAGES = {"validate": stage_validate, "parity": stage_parity, "frozen": stage_frozen, "impact": stage_impact,
           "dev": stage_dev, "val": stage_val, "ml": stage_ml, "exploratory": stage_exploratory,
-          "screening": screening, "integrity": stage_integrity}
+          "screening": screening, "integrity": stage_integrity,
+          "funnel": stage_funnel}
 
 if __name__ == "__main__":
     stage = sys.argv[1]

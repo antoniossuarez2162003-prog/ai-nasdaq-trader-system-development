@@ -61,3 +61,13 @@ def test_smt_blocked_without_other_and_works_with_other(data, ctx):
     other["high"] = other[["open", "high", "close"]].max(axis=1)
     other["low"] = other[["open", "low", "close"]].min(axis=1)
     assert len(SmtDivergence(other).generate(data, ctx=ctx)) > 0
+
+
+def test_emit_diagnostics_account_for_every_signal(data):
+    fresh = FeatureContext.build(data)           # own context: counters start at zero
+    for strat in CTX_STRATS:
+        sigs = strat.generate(data, ctx=fresh)
+        emitted = fresh.emit_stats[(strat.name, "EMITTED")]
+        assert emitted >= len(sigs)               # dedup to one signal per bar can only reduce
+        for why in ("STOP_TOO_TIGHT", "STOP_TOO_WIDE"):
+            assert len(fresh.rejected_risk_points[(strat.name, why)]) == fresh.emit_stats[(strat.name, why)]

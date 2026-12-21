@@ -14,6 +14,8 @@ SHA-256 manifest). Dates are UTC.
   ICT's VAL +$1,645 includes a +$1,458 END_OF_DATA mark (audit RES-06).
 * Reports added: STRATEGY_RESULTS, BACKTEST_REPORT, MONTE_CARLO_REPORT, PAPER_TRADING_REPORT, AUDIT_REPORT,
   DEPLOYMENT_READINESS, REQUIREMENTS, PROJECT_PLAN and README.
+* Final verification on the research machine: 156 tests passed (pandas 3.1.2, Pandas4 warnings treated as errors),
+  and 337 of 337 original files are unchanged.
 
 ### Fixed (found by running the system; each fix came with a test written first)
 * `e1dc27e` Pandas 4 deprecations: `day_of_week`, explicit UTC comparison. The suite passes with

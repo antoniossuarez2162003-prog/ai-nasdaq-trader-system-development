@@ -17,6 +17,10 @@ python tools/real_data_runs.py <stage>    # real-data stages (research machine o
 
 Counts are collected test cases, with parametrized cases counted separately (156 in total).
 
+Latest full run on the research machine (Windows, Python 3.13, pandas 3.1.2), 2026-12-21: **156 passed in 210.5 s**
+with `-W error::pandas.errors.Pandas4Warning`, and nothing on stderr. The integrity check run at the same time reported
+337 of 337 original files UNCHANGED (`reports/real/original_integrity.json`).
+
 | File | Tests | What it proves |
 |---|---|---|
 | test_data.py | 26 | ET sessions across DST, trading date rolls at 18:00 ET, gap classification, resampling matches a manual calculation and is prefix-invariant, `align_to` never uses future bars, legacy resample replicated, loader strict parsing, validation catches errors/outliers, third-Friday roll and front-month check, back-adjust, exact writer round trip, tick-precision restore |

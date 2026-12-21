@@ -87,7 +87,12 @@ def load_ninjatrader(path: str | Path, instrument: str = "MNQ", kind: str = "EXA
     return df, prov
 
 
+def _num(x: float) -> str:
+    # fixed-point (never '%g', which truncates to 6 significant digits: 20031.25 -> 20031.2)
+    return f"{x:.6f}".rstrip("0").rstrip(".")
+
+
 def write_ninjatrader(df: pd.DataFrame, path: str | Path) -> None:
     with open(path, "w", encoding="utf-8", newline="\n") as fh:
         for t, r in zip(df.index, df.itertuples(index=False)):
-            fh.write(f"{t.strftime('%Y%m%d %H%M%S')};{r.open:g};{r.high:g};{r.low:g};{r.close:g};{int(r.volume)}\n")
+            fh.write(f"{t.strftime('%Y%m%d %H%M%S')};{_num(r.open)};{_num(r.high)};{_num(r.low)};{_num(r.close)};{int(r.volume)}\n")

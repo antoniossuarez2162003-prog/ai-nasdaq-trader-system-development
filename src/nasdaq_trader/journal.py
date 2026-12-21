@@ -50,6 +50,8 @@ class Journal:
                     self.last_hash = rec["hash"]
 
     def append(self, kind: str, payload: dict, ts=None) -> dict:
+        from .security import redact
+        payload = redact(payload)  # secrets never reach the journal
         body = canonical({"seq": len(self.records), "ts": ts, "kind": kind, "payload": payload})
         h = hashlib.sha256((self.last_hash + body).encode()).hexdigest()
         rec = json.loads(body)

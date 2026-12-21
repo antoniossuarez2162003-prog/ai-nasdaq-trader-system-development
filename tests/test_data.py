@@ -206,3 +206,13 @@ def test_back_adjust_removes_roll_gap():
     jumps = cont["close"].diff().abs()
     assert jumps.max() < 150  # the artificial 150-point roll gap is gone
     assert cont.index.is_monotonic_increasing and not cont.index.duplicated().any()
+
+
+def test_writer_roundtrip_exact(tmp_path):
+    from nasdaq_trader.data.loader import load_ninjatrader, write_ninjatrader
+    from nasdaq_trader.data.synthetic import make_bars
+    df = make_bars("2026-10-05 22:00", "2026-10-07 00:00", seed=2, start_price=20031.25)
+    f = tmp_path / "x.txt"
+    write_ninjatrader(df, f)
+    back, _ = load_ninjatrader(f, kind="SYNTHETIC")
+    assert (back[["open", "high", "low", "close"]].to_numpy() == df[["open", "high", "low", "close"]].to_numpy()).all()

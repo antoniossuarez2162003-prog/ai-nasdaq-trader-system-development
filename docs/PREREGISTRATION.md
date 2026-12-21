@@ -1,0 +1,68 @@
+# Pre-registration of research hypotheses and decision rules
+
+Written and committed **before** any v2 strategy was run on real market data.
+The git commit containing this file is the timestamp. Changing anything below after
+real-data results exist must be recorded in CHANGELOG.md as a deviation, and the
+holdout evaluation is then void.
+
+## 1. Data roles
+
+| Split | Dataset | Window (UTC, end exclusive) | Role |
+|---|---|---|---|
+| DEV_2026 | MNQZ26_EXT (exact MNQ Dec-26) | 2026-09-10 22:00 → 2026-11-14 00:00 | Development / exploration. **Already heavily examined by V5 research (in-sample for V5).** |
+| VAL_2026 | MNQZ26_EXT | 2026-11-14 → 2026-11-21 | Validation. Already used once for the V5 "OOS week 1"; for V5 it is no longer clean. Clean for all new hypotheses. |
+| HOLDOUT_NQ_PROXY | NQ_PROXY_DEC26 (NQ1 proxy, price-only) | 2026-11-22 → 2026-12-18 | **Holdout. Never used for design. Evaluated once.** |
+| EXPLORATORY_2025 | MNQU25 (provenance unverified) | 2025-06-12 22:00 → 2025-09-11 | Descriptive only; no decision may rest on it. |
+
+Limitations accepted in advance: about 9 weeks of development data, one week of validation,
+about 4 weeks of holdout, all in a single market regime (autumn 2026). The holdout is an NQ proxy:
+MNQ economics ($2/pt) are applied to NQ prices, and NQ volume is not MNQ volume. Any roll
+discontinuity inside the proxy is reported. If one is found, it is not silently adjusted.
+
+## 2. Hypothesis family (16, fixed)
+
+EMA_V5B (causal), EMA_V5C (causal), ICT_MTF (causal, session 4H), ICT_MTF_NYAM,
+LIQ_SWEEP_REVERSAL, LIQ_SWEEP_CONTINUATION, FVG_RETRACEMENT, MSS, ORB, TREND_CONTINUATION,
+VWAP_MEAN_REVERSION, SESSION_BREAKOUT, SMT_DIVERGENCE (blocked: no correlated-index data),
+FAILED_BREAKOUT, MOMENTUM, VOLATILITY_EXPANSION.
+
+Parameters are those in `src/nasdaq_trader/strategies/` at this commit. They are not tuned on DEV.
+The only parameter search allowed is the walk-forward R:R selection in {1.5, 2, 3}, reported
+separately as its own analysis.
+
+## 3. Costs and execution (base / stress)
+
+- Base: $1.00 per side commission, 1 tick of entry slippage, 1 tick of stop slippage, 0 ticks of target slippage.
+  Targets need a 1-tick trade-through. Entry latency is 1 bar. Stops and targets are on the tick grid.
+- Stress: $1.50 per side, 2 ticks of entry and stop slippage, 1 tick of target slippage.
+- Sizing for research: RESEARCH_1LOT (1 contract).
+
+## 4. Screening rule (DEV + VAL → holdout candidates)
+
+A hypothesis becomes a holdout candidate only if **all** of the following hold:
+1. DEV: at least 30 trades, net P&L > 0 under base costs, and profit factor ≥ 1.10.
+2. DEV: net P&L > 0 under stress costs.
+3. DEV walk-forward (6 equal folds): at least 4 of the folds that have trades are positive.
+4. VAL: net P&L ≥ 0 under base costs (one week only, so this is a weak sanity check).
+
+The frozen baselines EMA_V5B and EMA_V5C (causal) are **always** sent to the holdout as prior
+hypotheses, whatever they score on screening, because that was the plan before v2.
+
+## 5. Holdout acceptance (evaluated once)
+
+Family size m = number of hypotheses sent to the holdout. A hypothesis is **ACCEPTED as having
+evidence of edge** only if every condition below holds on the holdout:
+- at least 30 trades;
+- net expectancy > 0 under base costs and net P&L > 0 under stress costs;
+- profit factor > 1.20;
+- Holm-adjusted one-sided bootstrap p-value (mean net P&L per trade > 0) < 0.05 across the m candidates;
+- at least 60% of walk-forward folds with trades positive (4 folds).
+
+Anything else is reported as NOT ACCEPTED (insufficient evidence). If no hypothesis is accepted,
+the conclusion is **"no demonstrated edge"**. No further holdout looks will be taken on this data.
+
+## 6. ML / scoring
+
+The setup-quality score and ML models are fitted only on DEV trades and evaluated on VAL.
+A more complex model is used only if it beats a simpler one out-of-sample (see `ml/compare.py`).
+None of these can change risk limits.

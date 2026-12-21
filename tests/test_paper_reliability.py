@@ -20,13 +20,33 @@ class HourlyProbe(Strategy):
     """Deterministic test strategy: at every 5M close on the hour, alternate long/short, 12-pt stop."""
     name, version = "PROBE", "t"
 
+    minute = 0
+
     def generate(self, df):
         out = []
-        for t, c in df["close"].items():
-            if t.minute == 0:
-                d = 1 if t.hour % 2 == 0 else -1
-                out.append(Signal(self.name, self.version, t, d, float(c - d * 12), reward_risk=1.5, reference_price=float(c)))
+        sel = df["close"][df.index.minute == self.minute]          # vectorised: called on every paper bar
+        for t, c in sel.items():
+            d = self.direction(df, t)
+            out.append(Signal(self.name, self.version, t, d, float(c - d * 12), reward_risk=1.5, reference_price=float(c)))
         return out
+
+    @staticmethod
+    def direction(df, t):
+        return 1 if t.hour % 2 == 0 else -1
+
+
+class OffMinuteProbe(HourlyProbe):
+    """Fires at minute 7: a 1-minute strategy whose signals are not on a 5-minute boundary."""
+    name, minute = "PROBE7", 7
+
+
+class LongMemoryProbe(OffMinuteProbe):
+    """Direction depends on the first bar of the history it is given (stands in for a long EMA)."""
+    name = "PROBE_MEM"
+
+    @staticmethod
+    def direction(df, t):
+        return 1 if df["close"].loc[t] >= df["close"].iloc[0] else -1
 
 
 class Exploding(Strategy):
@@ -56,6 +76,36 @@ def test_paper_matches_backtest(bars, tmp_path):
     for col in ("entry_time", "entry_price", "exit_time", "exit_price", "net_pnl"):
         assert (pt[col].to_numpy() == bt.trades[col].to_numpy()).all(), col
     assert eng.health()["journal_ok"]
+
+
+def _paper_vs_backtest(strategy, bars, cfg, trade_from=None):
+    eng = PaperTrader(strategy, RISK, cfg)
+    _feed(eng, bars)
+    first = pd.Timestamp(trade_from) if trade_from is not None else bars.index[299]
+    sigs = [s for s in strategy.generate(bars) if s.time >= first]
+    bt = run_backtest(bars, sigs, RISK, end_policy="hold", journal_decisions=False)
+    return pd.DataFrame([vars(x) for x in eng.trades]), bt.trades
+
+
+@pytest.mark.parametrize("strategy", [OffMinuteProbe(), LongMemoryProbe()])
+def test_paper_matches_backtest_for_one_minute_and_long_memory_strategies(strategy, bars, tmp_path):
+    pt, bt = _paper_vs_backtest(strategy, bars, PaperConfig(str(tmp_path)))
+    assert len(pt) == len(bt) > 10
+    for col in ("entry_time", "entry_price", "exit_time", "exit_price", "net_pnl"):
+        assert (pt[col].to_numpy() == bt[col].to_numpy()).all(), col
+
+
+def test_rolling_buffer_changes_long_memory_signals(bars, tmp_path):
+    """Documents why the default keeps the whole history: a truncated frame changes what the strategy sees."""
+    pt, bt = _paper_vs_backtest(LongMemoryProbe(), bars, PaperConfig(str(tmp_path), buffer_days=0.5))
+    assert len(pt) != len(bt) or (pt["entry_time"].to_numpy() != bt["entry_time"].to_numpy()).any()
+
+
+def test_history_before_trade_from_is_warm_up_only(bars, tmp_path):
+    start = bars.index[1500]
+    pt, bt = _paper_vs_backtest(OffMinuteProbe(), bars, PaperConfig(str(tmp_path), trade_from=start), trade_from=start)
+    assert len(pt) == len(bt) > 5 and (pt["signal_time"] >= start).all()
+    assert (pt["entry_time"].to_numpy() == bt["entry_time"].to_numpy()).all()
 
 
 def test_feed_hygiene(bars, tmp_path):

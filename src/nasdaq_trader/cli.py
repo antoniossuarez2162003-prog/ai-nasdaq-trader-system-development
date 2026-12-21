@@ -124,8 +124,8 @@ def main(argv=None) -> int:
     if a.cmd == "paper-replay":
         from .live.paper import PaperConfig, PaperTrader
         from .risk.profiles import PROFILES
-        eng = PaperTrader(_strategies()[a.strategy], PROFILES[a.profile], PaperConfig(a.run_dir))
-        for t, row in df[(df.index >= start - pd.Timedelta(days=12)) & (df.index < end)].iterrows():
+        eng = PaperTrader(_strategies()[a.strategy], PROFILES[a.profile], PaperConfig(a.run_dir, trade_from=start))
+        for t, row in df[(df.index >= start - pd.Timedelta(days=21)) & (df.index < end)].iterrows():   # 21-day warm-up
             eng.on_bar(t, row.open, row.high, row.low, row.close, row.volume)
         eng.checkpoint()
         print(json.dumps(eng.health(), default=str))

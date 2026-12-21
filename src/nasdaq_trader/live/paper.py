@@ -20,6 +20,7 @@ import math
 from dataclasses import dataclass
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from ..contracts import MNQ
@@ -35,11 +36,15 @@ from ..security import assert_simulation_only
 @dataclass
 class PaperConfig:
     run_dir: str
-    buffer_days: int = 12
+    # None = the strategy sees the whole history fed so far, exactly as in a backtest (required for parity:
+    # long-memory indicators such as a 1H EMA200 change when the frame is truncated). A number keeps a
+    # rolling window of that many days - faster, but an approximation of the backtested strategy.
+    buffer_days: float | None = None
     stale_seconds: int = 180
     max_gap_minutes: int = 5
-    decision_every_minutes: int = 5
+    decision_every_minutes: int = 1      # 1-minute strategies signal on any bar; >1 silently drops signals
     flatten_on_stale: bool = False
+    trade_from: str | pd.Timestamp | None = None   # bars before this only warm up indicators (no decisions)
 
 
 class PaperTrader:
@@ -54,6 +59,8 @@ class PaperTrader:
         self.news = news or NewsEngine()
         self.journal = Journal(None if _replaying else self.dir / "journal.jsonl")
         self.bars: list[tuple] = []
+        self._arr = np.empty((0, 5))          # OHLCV, grown geometrically: frame() is a cheap slice
+        self._times: list[pd.Timestamp] = []
         self.i = -1
         self.realized = 0.0
         self.trades: list[ClosedTrade] = []
@@ -139,6 +146,11 @@ class PaperTrader:
     def _process(self, t, o, h, l, c, v):
         self.i += 1
         self.bars.append((t, o, h, l, c, v))
+        n = len(self._times)
+        if n == len(self._arr):
+            self._arr = np.resize(self._arr, (max(1024, 2 * n), 5))
+        self._arr[n] = (o, h, l, c, v)
+        self._times.append(t)
         self.last_bar_time = t
         if self.feed_state != "LIVE":
             self.feed_state = "LIVE"
@@ -161,11 +173,17 @@ class PaperTrader:
             self.kill("RECONCILIATION_MISMATCH", t)
         if (self.dir / "KILL_SWITCH").exists() and not self.risk.state.emergency_stop:
             self.kill("KILL_SWITCH_FILE", t)
-        if t.minute % self.cfg.decision_every_minutes == 0:
+        warm = self.cfg.trade_from is not None and t < pd.Timestamp(self.cfg.trade_from)
+        if not warm and t.minute % self.cfg.decision_every_minutes == 0:
             self._decide(t, c)
 
     def frame(self) -> pd.DataFrame:
-        df = pd.DataFrame(self.bars, columns=["time", "open", "high", "low", "close", "volume"]).set_index("time")
+        n = len(self._times)
+        if getattr(self, "_idx_n", -1) != n:
+            self._idx, self._idx_n = pd.DatetimeIndex(self._times, name="time"), n
+        df = pd.DataFrame(self._arr[:n], index=self._idx, columns=["open", "high", "low", "close", "volume"])
+        if self.cfg.buffer_days is None:
+            return df
         return df[df.index > df.index[-1] - pd.Timedelta(days=self.cfg.buffer_days)]
 
     def _decide(self, t, c):

@@ -536,10 +536,50 @@ def stage_integrity():
                                      "verdict": "UNCHANGED" if not changed and not missing else "CHANGED_OR_MISSING"})
 
 
+# ------------------------------------------------------------------ paper vs backtest (VAL, no holdout data)
+def stage_paper_parity():
+    """Feed the VAL week bar by bar through the paper trader (21-day warm-up, decisions from the VAL start)
+    and compare its closed trades with the backtest of the same window. Checks that paper trading trades
+    the strategy that was backtested."""
+    import shutil
+
+    from nasdaq_trader.live.paper import PaperConfig, PaperTrader
+    from nasdaq_trader.research.runner import evaluate_window
+    from nasdaq_trader.risk.profiles import PROFILES
+    from nasdaq_trader.strategies.registry import research_strategies
+    df, a, b, info = _warm_window("MNQZ26_EXT", "VAL_2026")
+    out = {"window": [str(a), str(b)], "warmup": info, "strategies": {}}
+    for s in research_strategies():
+        if s.name not in ("EMA_V5B", "EMA_V5C", "ICT_MTF"):
+            continue
+        run_dir = OUT / f"paper_VAL_{s.name}"
+        shutil.rmtree(run_dir, ignore_errors=True)
+        t0 = time.time()
+        eng = PaperTrader(s, PROFILES["RESEARCH_1LOT"], PaperConfig(str(run_dir), trade_from=a))
+        for t, r in df.iterrows():
+            eng.on_bar(t, r.open, r.high, r.low, r.close, r.volume)
+        pt = pd.DataFrame([vars(x) for x in eng.trades])
+        bt = evaluate_window(s, df, a, b).trades
+        cols = ["signal_time", "entry_time", "entry_price", "exit_time", "exit_price", "net_pnl"]
+        n = min(len(pt), len(bt))
+        same = n > 0 and all((pt[c].iloc[:n].to_numpy() == bt[c].iloc[:n].to_numpy()).all() for c in cols)
+        out["strategies"][s.name] = {
+            "paper_trades": len(pt), "backtest_trades": len(bt),
+            "paper_net": float(pt["net_pnl"].sum()) if len(pt) else 0.0,
+            "backtest_net": float(bt["net_pnl"].sum()) if len(bt) else 0.0,
+            "first_n_identical": bool(same), "compared": n,
+            "backtest_exit_reasons": bt["exit_reason"].value_counts().to_dict() if len(bt) else {},
+            "paper_open_position_at_end": eng.broker.net_position(), "health": eng.health(),
+            "seconds": round(time.time() - t0, 1)}
+        log(f"paper-parity {s.name}: paper {len(pt)} vs backtest {len(bt)} identical={same}")
+    dump("paper_parity_VAL.json", out)
+
+
 STAGES = {"validate": stage_validate, "parity": stage_parity, "frozen": stage_frozen, "impact": stage_impact,
           "dev": stage_dev, "val": stage_val, "ml": stage_ml, "exploratory": stage_exploratory,
           "screening": screening, "integrity": stage_integrity,
-          "funnel": stage_funnel, "holdout-dryrun": stage_holdout_dryrun}
+          "funnel": stage_funnel, "holdout-dryrun": stage_holdout_dryrun,
+          "paper-parity": stage_paper_parity}
 
 if __name__ == "__main__":
     stage = sys.argv[1]

@@ -192,5 +192,6 @@ def test_sanitize_text():
 
 def test_news_event_dataclass_frozen():
     e = NewsEvent(pd.Timestamp("2026-01-01", tz="UTC"), "x", "HIGH", "US")
-    with pytest.raises(Exception):
+    import dataclasses
+    with pytest.raises(dataclasses.FrozenInstanceError):
         e.impact = "LOW"

@@ -14,9 +14,10 @@ pythonpath = ["src"]
 addopts = "-q"
 
 [tool.ruff]
+extend-exclude = ["tests/legacy_reference"]
 line-length = 110
 src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "B", "UP", "SIM"]
-ignore = ["E501", "SIM108", "B905", "UP038"]
+ignore = ["E501", "SIM108", "B905", "E741"]

@@ -66,3 +66,56 @@ def split(name: str) -> Split:
         if s.name == name:
             return s
     raise KeyError(name)
+
+
+# ---------------------------------------------------------------------------------------------
+# Phase N (docs/phase_n/PHASE_N_PLAN.md): the final holdout is PERMANENTLY quarantined.
+# Any bar from ANY source whose close time falls inside a quarantine window may not be used for
+# research, optimisation or selection. The only exemption is DATA_INTEGRITY work (e.g. the
+# DATA-05 roll investigation), which compares prices between sources and computes no strategy
+# result; every exempt use is recorded by the caller.
+# ---------------------------------------------------------------------------------------------
+QUARANTINE_WINDOWS = (
+    ("FINAL_HOLDOUT_2026", "2026-11-22 00:00:00+00:00", "2026-12-18 00:00:00+00:00"),
+)
+PURPOSES = ("RESEARCH", "DATA_INTEGRITY")
+
+
+class QuarantineError(RuntimeError):
+    pass
+
+
+def quarantine_mask(index: pd.DatetimeIndex):
+    import numpy as np
+    m = np.zeros(len(index), dtype=bool)
+    for _, a, b in QUARANTINE_WINDOWS:
+        m |= (index >= pd.Timestamp(a)) & (index < pd.Timestamp(b))
+    return m
+
+
+def guard(frame: pd.DataFrame, purpose: str = "RESEARCH") -> pd.DataFrame:
+    """Return ``frame`` unchanged if it holds no quarantined bar; raise otherwise (RESEARCH)."""
+    if purpose not in PURPOSES:
+        raise ValueError(f"unknown purpose {purpose!r}")
+    n = int(quarantine_mask(frame.index).sum())
+    if n and purpose != "DATA_INTEGRITY":
+        raise QuarantineError(f"{n} bars fall inside the permanently locked holdout window; "
+                              "Phase N research may not use them")
+    return frame
+
+
+# Phase N research samples (pre-registered in docs/phase_n/HYPOTHESIS_REGISTRY.md). Every hypothesis is
+# evaluated once on BOTH samples with the same fixed rules; a hypothesis is "promising" only if it passes in
+# both (replication). Neither sample overlaps the quarantine. Data after the quarantine (from 2026-12-18) is
+# reserved for a prospective forward test and is not part of Phase N.
+PHASE_N_SPLITS = [
+    Split("N_SAMPLE_2025", "MNQU25", "REPLICATION", "2025-06-12 22:00:00+00:00", "2025-09-11 00:00:00+00:00"),
+    Split("N_SAMPLE_2026", "MNQZ26_EXT", "REPLICATION", "2026-09-10 22:00:00+00:00", "2026-11-21 00:00:00+00:00"),
+]
+
+
+def phase_n_split(name: str) -> Split:
+    for s in PHASE_N_SPLITS:
+        if s.name == name:
+            return s
+    raise KeyError(name)

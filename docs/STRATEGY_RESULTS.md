@@ -69,6 +69,13 @@ family. The p-values are one-sided bootstrap p-values for "mean net P&L per trad
 VAL is one week long, so the pre-registration treats it only as a sanity check. Holm-adjusted p = 1.00 for every
 strategy.
 
+**ICT_MTF on VAL: most of the +$1,645 is an end-of-data mark.** Of its 10 trades, one was still open at the end of
+the window and was closed at the last close (`END_OF_DATA`). The 9 trades that closed on their own net +$187.00, so
+$1,458.00 comes from that mark. The paper-parity run shows this directly (`PAPER_TRADING_REPORT.md` §4). ICT_MTF
+would still have passed screening rule 4 (VAL net ≥ 0) on the 9 closed trades alone. The same position is in
+ICT_MTF_NYAM: without it, its VAL net is −$850 instead of +$608. On DEV the ICT end-of-data mark is +$234; on the
+holdout it is −$6, which does not affect the verdict.
+
 ## 4. Screening (DEV + VAL → holdout candidates)
 
 | Strategy | Passes screening | Holdout candidate | Reason if not |

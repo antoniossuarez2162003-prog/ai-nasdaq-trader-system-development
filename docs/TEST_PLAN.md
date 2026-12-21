@@ -44,7 +44,7 @@ Counts are collected test cases, with parametrized cases counted separately (156
 | screening | pre-registered screen | candidates EMA_V5B, EMA_V5C, ICT_MTF |
 | holdout-dryrun | holdout code path on VAL; must reproduce the VAL suite | 38/12/10 trades, identical to the VAL suite |
 | holdout | one evaluation, lock file | no candidate accepted: no demonstrated edge (STRATEGY_RESULTS §5) |
-| paper-parity | VAL + warm-up fed bar by bar through `PaperTrader`; trades compared with the backtest | see PAPER_TRADING_REPORT |
+| paper-parity | VAL + warm-up fed bar by bar through `PaperTrader`; trades compared with the backtest | V5B 38 = 38 and V5C 12 = 12 identical; ICT 9 closed trades identical (10th is the backtest's END_OF_DATA mark, still open in paper) |
 
 ## 4. Regression found by tests or dry runs
 

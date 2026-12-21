@@ -10,6 +10,8 @@ SHA-256 manifest). Dates are UTC.
   lost money, and none was accepted. Conclusion: **no demonstrated edge** (`PREREGISTRATION.md` §8).
 * Post-holdout disclosures: a probable unadjusted roll in the NQ proxy, the seam gap, and a single regime.
   Descriptive Monte Carlo of the holdout trades.
+* Real-data paper parity on VAL: paper equals the backtest trade for trade (V5B 38, V5C 12, ICT 9 closed). Disclosure:
+  ICT's VAL +$1,645 includes a +$1,458 END_OF_DATA mark (audit RES-06).
 * Reports added: STRATEGY_RESULTS, BACKTEST_REPORT, MONTE_CARLO_REPORT, PAPER_TRADING_REPORT, AUDIT_REPORT,
   DEPLOYMENT_READINESS, REQUIREMENTS, PROJECT_PLAN and README.
 

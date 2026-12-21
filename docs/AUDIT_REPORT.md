@@ -48,6 +48,7 @@ No credentials are stored or used.
 | RES-03 | MEDIUM | Short, single-regime sample | ACCEPTED |
 | RES-04 | MEDIUM | No news calendar; no ES/YM data | ACCEPTED |
 | RES-05 | MEDIUM | No forward (real-time) paper-trading period | OPEN |
+| RES-06 | MEDIUM | END_OF_DATA marks dominate some short-window results | OPEN (disclosed) |
 | CODE-01 | LOW | Duplicated exit logic in cost-stress scripts | FIXED (one engine) |
 | CODE-02 | LOW | END_OF_DATA exits mixed into results | FIXED (counted separately) |
 | CODE-03 | LOW | `ict_backtester.py` is single-timeframe, despite its name | FIXED (`ict_mtf.py`) |
@@ -243,6 +244,18 @@ No credentials are stored or used.
 ### RES-05 — MEDIUM — no forward paper period
 * Paper mode is verified on recorded-data replay only (`PAPER_TRADING_REPORT.md`).
 * No real-time feed was connected; none is authorized or free at the required quality.
+
+### RES-06 — MEDIUM — END_OF_DATA marks dominate some short-window results
+* **Where:** `backtest/engine.py` (`end_policy="liquidate"`). The research suites include positions marked at the
+  window's last close in net P&L. The `end_of_data_exits` count is reported, but the dollar amount is not shown
+  separately.
+* **Evidence:** in the trade files, ICT_MTF on VAL has one END_OF_DATA trade worth **+$1,458** out of +$1,645;
+  ICT_MTF_NYAM on VAL, the same trade (+$608 total, −$850 without it). DEV ICT: +$234. Holdout ICT: −$6. The
+  paper-parity run shows the same position still open in paper mode (`PAPER_TRADING_REPORT.md` §4).
+* **Impact:** ICT's VAL figure looks far better than its closed trades (+$187). Screening was not affected:
+  ICT_MTF passes the VAL criterion on closed trades alone, and the holdout verdict does not depend on it.
+* **Fix (proposed, not applied):** report net P&L of closed trades and of END_OF_DATA marks separately in the suite
+  tables. This was not changed after the holdout, so the pre-registered computation stays as it was.
 
 ## Safety properties verified
 

@@ -41,7 +41,7 @@ def test_position_sizing_includes_costs():
     assert d.approved and d.risk_per_contract_usd == pytest.approx(23.0) and d.contracts == 4
 
 
-@pytest.mark.parametrize("stop,reason", [(20010.0, "STOP_ON_WRONG_SIDE"), (19999.5, "STOP_TOO_TIGHT"),
+@pytest.mark.parametrize("stop,reason", [(20010.0, "STOP_ON_WRONG_SIDE"), (20000.0, "STOP_ON_WRONG_SIDE"), (19999.5, "STOP_TOO_TIGHT"),
                                          (19900.0, "STOP_TOO_WIDE"), (19990.1, "STOP_OFF_TICK_GRID")])
 def test_stop_validation(stop, reason):
     d = RiskEngine(cfg()).authorize(intent(stop=stop), T0)

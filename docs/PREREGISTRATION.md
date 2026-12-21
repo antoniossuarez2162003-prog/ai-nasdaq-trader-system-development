@@ -77,3 +77,14 @@ Because 0.05 < 0.125 (half a tick) the original price is recovered uniquely by s
 otherwise; the raw file is unchanged and the correction is recorded in the dataset provenance and in
 `reports/real/data_validation.json`. The holdout window, hypotheses, costs and acceptance rule are unchanged.
 The check that found this computed price residuals only — no returns, signals or trade results.
+
+**A2 — 2026-12-21, disclosure of prior exposure of DEV/VAL (no rule change; no holdout results seen).**
+Recorded after the DEV/VAL/screening run and before the holdout:
+* `MNQZ26_MAIN_FROZEN` (2026-09-13 → 11-13) lies inside DEV (2026-09-10 → 11-14), and the V5/V5B/V5C rules were
+  developed on it. For EMA_V5B and EMA_V5C, DEV is therefore **in-sample**, not a development fit.
+* The VAL week (11-14 → 11-21) is the week the original project already used as its "OOS week 1". v2 reproduces
+  that project's figure exactly (EMA_V5B at RR 2: 38 trades, +$234.50), which confirms the pipeline but means VAL is
+  **not untouched** for the V5 family.
+* So the NQ proxy holdout is the only data none of the candidates has been fitted, tuned or checked on. It is
+  evaluated once, with the §5 rule as written. The screening result (candidates: EMA_V5B, EMA_V5C, ICT_MTF) is
+  recorded in `reports/real/screening.json` and is not changed.

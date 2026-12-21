@@ -400,23 +400,14 @@ def stage_ml():
 
 
 # ------------------------------------------------------------------ holdout (once)
-def stage_holdout(confirm: bool):
-    flag = OUT / "HOLDOUT_EVALUATED.lock"
-    if flag.exists():
-        raise SystemExit("Holdout already evaluated once; refusing to look again (see PREREGISTRATION.md).")
-    if not confirm:
-        raise SystemExit("Pass --confirm-holdout to evaluate the holdout (one time only).")
+def _evaluate_candidates(df, a, b, cands):
+    """Pre-registered holdout evaluation (PREREGISTRATION.md section 5) of the candidates on [a, b)."""
     from nasdaq_trader.research.runner import STRESS_COSTS, evaluate_window, walk_forward
     from nasdaq_trader.stats import inference as inf
-    from nasdaq_trader.strategies.registry import research_strategies
-    scr = screening()
-    cands = [r["strategy"] for r in scr if r["holdout_candidate"]]
-    flag.write_text(json.dumps({"time": str(pd.Timestamp.now(tz="UTC")), "candidates": cands}))
-    df_all, prov = load("NQ_PROXY_DEC26")
-    df, a, b = window(df_all, "HOLDOUT_NQ_PROXY", 0)   # proxy file begins at the holdout start: no warm-up available
     from nasdaq_trader.strategies.context import FeatureContext
+    from nasdaq_trader.strategies.registry import research_strategies
     ctx = FeatureContext.build(df)
-    rows = []
+    rows, trades = [], {}
     for s in research_strategies():
         if s.name not in cands:
             continue
@@ -424,8 +415,7 @@ def stage_holdout(confirm: bool):
         e = evaluate_window(s, df, a, b, signals=sigs)
         st = evaluate_window(s, df, a, b, signals=sigs, costs=STRESS_COSTS)
         wf = walk_forward(s, df, a, b, 4, signals=sigs)
-        if len(e.trades):
-            e.trades.to_csv(OUT / f"trades_HOLDOUT_{s.name}.csv", index=False)
+        trades[s.name] = e.trades
         rows.append({"strategy": s.name, "trades": e.metrics["trades"], "net_pnl": e.metrics["net_pnl"],
                      "expectancy_usd": e.metrics.get("expectancy_usd", 0), "pf": e.metrics.get("profit_factor", 0),
                      "stress_net": st.metrics["net_pnl"], "wf_pos_share": wf["positive_share"],
@@ -435,6 +425,40 @@ def stage_holdout(confirm: bool):
         t["p_holm"] = inf.holm(t["p_raw"].fillna(1.0).tolist())
         t["ACCEPTED"] = ((t["trades"] >= 30) & (t["expectancy_usd"] > 0) & (t["stress_net"] > 0) & (t["pf"] > 1.2)
                          & (t["p_holm"] < 0.05) & (t["wf_pos_share"] >= 0.6))
+    return t, trades
+
+
+def stage_holdout_dryrun():
+    """Exercise the exact holdout code path on the VAL window (no holdout data is read) so that the one-shot
+    holdout cannot fail on a code error after its lock is written."""
+    cands = [r["strategy"] for r in screening() if r["holdout_candidate"]]
+    df_all, prov = load("MNQZ26_EXT")
+    df, a, b = window(df_all, "VAL_2026", 0)          # same no-warm-up handling as the holdout
+    t, _ = _evaluate_candidates(df, a, b, cands)
+    dump("holdout_dryrun_on_VAL.json", {"note": "code-path check only; VAL data, not the holdout",
+                                        "dataset_sha256": prov.sha256, "window": [str(a), str(b)], "candidates": cands,
+                                        "rows": t.to_dict(orient="records")})
+
+
+def stage_holdout(confirm: bool):
+    flag = OUT / "HOLDOUT_EVALUATED.lock"
+    if flag.exists():
+        raise SystemExit("Holdout already evaluated once; refusing to look again (see PREREGISTRATION.md).")
+    if not confirm:
+        raise SystemExit("Pass --confirm-holdout to evaluate the holdout (one time only).")
+    cands = [r["strategy"] for r in screening() if r["holdout_candidate"]]
+    flag.write_text(json.dumps({"time": str(pd.Timestamp.now(tz="UTC")), "candidates": cands}))
+    try:
+        df_all, prov = load("NQ_PROXY_DEC26")
+        df, a, b = window(df_all, "HOLDOUT_NQ_PROXY", 0)   # proxy file begins at the holdout start: no warm-up available
+        t, trades = _evaluate_candidates(df, a, b, cands)
+    except Exception:
+        with flag.open("a", encoding="utf-8") as fh:     # a failure after the lock stays on record
+            fh.write("\nFAILED:\n" + traceback.format_exc())
+        raise
+    for name, tr in trades.items():
+        if len(tr):
+            tr.to_csv(OUT / f"trades_HOLDOUT_{name}.csv", index=False)
     t.to_csv(OUT / "holdout_results.csv", index=False)
     dump("holdout_results.json", {"dataset_sha256": prov.sha256, "window": [str(a), str(b)], "candidates": cands,
                                   "rows": t.to_dict(orient="records")})
@@ -492,7 +516,7 @@ def stage_integrity():
 STAGES = {"validate": stage_validate, "parity": stage_parity, "frozen": stage_frozen, "impact": stage_impact,
           "dev": stage_dev, "val": stage_val, "ml": stage_ml, "exploratory": stage_exploratory,
           "screening": screening, "integrity": stage_integrity,
-          "funnel": stage_funnel}
+          "funnel": stage_funnel, "holdout-dryrun": stage_holdout_dryrun}
 
 if __name__ == "__main__":
     stage = sys.argv[1]

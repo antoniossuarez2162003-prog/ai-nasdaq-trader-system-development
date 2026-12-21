@@ -103,7 +103,7 @@ in 3 of 4 folds. This is out-of-sample only within the DEV period, and it was no
 | A backtest over a window with no bars raised `IndexError` | The holdout dry run crashed on an empty walk-forward fold | Return an empty result; `test_risk_execution.py::test_backtest_on_empty_window_returns_empty_result` (commit 4bdaa64) |
 | Holdout started cold, so the 1H EMA200 needs about 9 sessions | EMA candidates made 0 trades on the VAL dry run | 21-day in-sample warm-up (amendment A3); `test_holdout_warmup.py` (commit 7e31605) |
 | Fill slippage was not signed | Price improvement tripped the slippage halt | Signed slippage; `test_risk_execution.py::test_slippage_is_signed_and_improvement_does_not_halt` (commit 270b047) |
-| Writer precision | Prices written with float noise | Tick-grid formatting; `test_data.py::test_writer_roundtrip_exact` (commit 88d92fa) |
+| Writer precision | Prices above 9,999.99 lost their last digits (6 significant digits) | Tick-grid formatting; `test_data.py::test_writer_roundtrip_exact` (commit 88d92fa) |
 
 All four were found by running the system, fixed test-first, and re-run. The holdout itself was evaluated only after
 the dry run reproduced the VAL figures exactly (V5B 38 trades / +$234.50, V5C 12 / +$73.50, ICT 10 / +$1,645).

@@ -26,11 +26,13 @@
 
 * **No correlated-index data (ES/YM).** SMT_DIVERGENCE stays blocked rather than run on invented data.
 * **Holdout is an NQ proxy, not MNQ.** Prices arrived at 1-decimal precision (repaired, amendment A1). The file
-  starts at the holdout start, so there is no indicator warm-up.
+  starts at the holdout start, so indicators are warmed up on 21 days of in-sample MNQ (amendment A3). The proxy
+  is a continuous NQ1 series with a probable unadjusted roll on 2026-12-14 (`AUDIT_REPORT.md` DATA-05).
 * **Short history.** About 9 weeks of DEV, 1 week of VAL and 4 weeks of holdout, all in a single regime (late 2026).
   Plus one unverified 2025 file, used as exploratory only. That is too little to establish an edge at conventional
   significance.
-* **No live paper-trading period.** The paper trader is tested on recorded data replays; no real-time feed was
+* **No live paper-trading period.** The paper trader is tested on recorded data replays (and matches the
+  backtest trade for trade on real VAL data, `PAPER_TRADING_REPORT.md`); no real-time feed was
   connected (none is authorized or free with the required quality).
 * **No news calendar feed.** The news engine and risk policy support blackouts, but no calendar was available
   offline, so research runs use `news_policy="IGNORE"` and say so.

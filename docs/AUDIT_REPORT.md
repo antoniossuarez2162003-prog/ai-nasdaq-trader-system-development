@@ -43,7 +43,7 @@ No credentials are stored or used.
 | DATA-04 | MEDIUM | MNQ→NQ seam in the holdout warm-up | OPEN (disclosed; affects warm-up only) |
 | DATA-06 | MEDIUM | 2025 file provenance unverified | ACCEPTED (used as exploratory only) |
 | V2-04 | MEDIUM | Signed slippage: price improvement tripped the halt | FIXED |
-| V2-05 | MEDIUM | Writer precision (float noise) | FIXED |
+| V2-05 | MEDIUM | Data writer truncated prices to 6 significant digits | FIXED |
 | RES-02 | MEDIUM | DEV period overlaps the data the frozen rules were built on | ACCEPTED (disclosed) |
 | RES-03 | MEDIUM | Short, single-regime sample | ACCEPTED |
 | RES-04 | MEDIUM | No news calendar; no ES/YM data | ACCEPTED |
@@ -180,7 +180,7 @@ No credentials are stored or used.
 ### V2-04 — MEDIUM — slippage was unsigned
 * **Fix and test:** `test_risk_execution.py::test_slippage_is_signed_and_improvement_does_not_halt` (commit 270b047).
 
-### V2-05 — MEDIUM — the data writer emitted float noise
+### V2-05 — MEDIUM — the data writer truncated prices to 6 significant digits
 * **Fix and test:** `test_data.py::test_writer_roundtrip_exact` (commit 88d92fa).
 
 ### V2-06 — LOW — BOM-unsafe import check and manifest column name

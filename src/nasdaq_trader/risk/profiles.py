@@ -17,7 +17,8 @@ PROFILES: dict[str, RiskConfig] = {
     "RESEARCH_1LOT": RiskConfig(  # used for strategy research backtests: fixed 1 contract, wide limits
         name="RESEARCH_1LOT", account_balance=10_000.0, risk_per_trade_usd=10_000.0, max_contracts=1,
         daily_loss_limit_usd=1e9, weekly_loss_limit_usd=1e9, max_drawdown_usd=1e9, trailing_drawdown=False,
-        max_consecutive_losses=10**6, max_trades_per_day=10**6, max_stop_points=1e9, min_stop_ticks=1),
+        max_consecutive_losses=10**6, max_trades_per_day=10**6, max_stop_points=1e9, min_stop_ticks=1,
+        max_observed_slippage_ticks=10**6, news_policy="IGNORE"),  # research measures the strategy, not operational halts
     "EVAL_50K_TEMPLATE": RiskConfig(
         name="EVAL_50K_TEMPLATE", account_balance=50_000.0, risk_per_trade_usd=250.0, max_contracts=5,
         daily_loss_limit_usd=1_000.0, weekly_loss_limit_usd=2_000.0, max_drawdown_usd=2_000.0,

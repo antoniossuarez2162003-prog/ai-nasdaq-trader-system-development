@@ -199,7 +199,7 @@ class SimBroker(Broker):
         o.filled_qty += qty
         o.status = OrderStatus.FILLED if o.filled_qty >= o.qty else OrderStatus.PARTIAL
         f = Fill(o.order_id, b.bracket_id, o.role, t, o.side, qty, float(price), comm,
-                 float(abs(price - intended)) if intended is not None else 0.0, note)
+                 float(o.side * (price - intended)) if intended is not None else 0.0, note)  # adverse>0, improvement<0
         self.fills.append(f)
         b.commission += comm
         return f

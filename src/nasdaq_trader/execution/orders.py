@@ -94,7 +94,7 @@ class Fill:
     qty: int
     price: float
     commission: float
-    slippage_points: float
+    slippage_points: float  # signed: >0 adverse, <0 price improvement
     note: str = ""
 
 

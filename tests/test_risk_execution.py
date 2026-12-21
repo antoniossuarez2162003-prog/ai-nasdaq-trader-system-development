@@ -318,3 +318,18 @@ def test_journal_persistence_roundtrip(tmp_path):
     assert len(j2.records) == 2 and j2.verify_chain()[0]
     j2.append("C", {})
     assert Journal(tmp_path / "j.jsonl").verify_chain()[0]
+
+
+def test_slippage_is_signed_and_improvement_does_not_halt():
+    """A limit buy that gaps open 5 points BELOW the limit is a price improvement, not adverse slippage."""
+    from nasdaq_trader.execution.orders import Fill
+    rows = [(19995, 19998, 19990, 19996, 100), (19996, 19999, 19994, 19997, 100)]
+    br, evs = _submit(rows, intent(typ=OrderType.LIMIT, entry=20000.0, stop=19980.0))
+    entry = [e for e in evs if isinstance(e, Fill) and e.role == "ENTRY"][0]
+    assert entry.price == 19995 and entry.slippage_points == -5.0
+    br.verifier.on_fill_slippage(entry.slippage_points / 0.25, T0)
+    assert not br.verifier.state.emergency_stop
+    rows = [(20000, 20005, 19998, 20004, 100), (20004, 20006, 20003, 20005, 100)]
+    _, evs = _submit(rows, intent(stop=19990.0, rr=3.0))
+    m = [e for e in evs if isinstance(e, Fill) and e.role == "ENTRY"][0]
+    assert m.slippage_points == 0.25  # 1 tick adverse on a market buy

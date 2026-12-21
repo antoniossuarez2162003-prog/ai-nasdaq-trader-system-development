@@ -85,7 +85,7 @@ def test_align_to_never_uses_future(bars_small):
     h1 = timeframes.resample(bars_small, "1h")
     al = timeframes.align_to(bars_small.index, h1, ["close"], prefix="h1_")
     ok = al["h1_htf_time"].dropna()
-    assert (ok.values <= ok.index.values).all()
+    assert (ok.dt.tz_convert(None).to_numpy() <= ok.index.tz_convert(None).to_numpy()).all()
     # value at a bar equals the latest completed hourly close
     t = bars_small.index[2000]
     last = h1[h1.index <= t].iloc[-1]

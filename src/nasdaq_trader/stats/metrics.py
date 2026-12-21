@@ -37,7 +37,7 @@ def daily_pnl(trades: pd.DataFrame, window: tuple[pd.Timestamp, pd.Timestamp] | 
     s.index = pd.DatetimeIndex(s.index)
     if window is not None:
         all_days = pd.DatetimeIndex(np.unique(trading_date(pd.date_range(window[0], window[1], freq="1h", tz="UTC"))))
-        all_days = all_days[all_days.dayofweek < 5]
+        all_days = all_days[all_days.day_of_week < 5]
         s = s.reindex(all_days.union(s.index), fill_value=0.0)
     return s
 

@@ -14,7 +14,7 @@ from .sessions import ET
 
 def market_open_mask(close_index: pd.DatetimeIndex) -> np.ndarray:
     o = (close_index - pd.Timedelta(minutes=1)).tz_convert(ET)
-    wd = o.weekday.to_numpy()
+    wd = o.day_of_week.to_numpy()
     mod = (o.hour * 60 + o.minute).to_numpy()
     sat = wd == 5
     sun = (wd == 6) & (mod < 18 * 60)

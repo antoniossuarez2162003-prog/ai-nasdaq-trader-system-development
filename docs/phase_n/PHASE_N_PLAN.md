@@ -47,6 +47,16 @@ python tools/phase_n_runs.py integrity   # timestamps, sessions, DST, gaps, regi
 python tools/phase_n_runs.py failure     # why V5B, V5C and ICT_MTF failed (existing trade lists)
 python tools/phase_n_runs.py ict         # ICT_MTF component diagnostics
 python tools/phase_n_runs.py replicate   # every registered hypothesis on both samples
+python tools/phase_n_sensitivity.py      # post-review sensitivity run without closed-market bars (not registered)
 ```
 
 All randomness is seeded. The outputs record input SHA-256s and code hashes.
+
+## 6. Status (2026-12-21)
+
+* **Done:** every stage was run on the research machine (data05, integrity, failure, ict, replicate). Outputs are
+  in `reports/phase_n/`, and the documents are listed in `PHASE_N_REPORT.md` §2.
+* **Verdict:** no hypothesis passed in both samples. No candidate goes forward.
+* **Independent review:** done; 9 findings resolved (`PHASE_N_REPORT.md` §4). The sensitivity run for finding
+  R1 changes no verdict.
+* **Open:** blockers BLK-1 to BLK-4 above. Each needs data that only the user can export or obtain.

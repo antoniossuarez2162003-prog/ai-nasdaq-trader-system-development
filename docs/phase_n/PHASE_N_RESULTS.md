@@ -16,10 +16,19 @@ Phase N task N6. Every number below is generated from `reports/phase_n/replicati
   | `src/nasdaq_trader/research/eventstudy.py` | 14aa1511590fdcac060da8bc5b1e270c0b0aca02ee263505c47a292048ae2f2b |
   | `tools/phase_n_runs.py` | d864386a2949334dcb75e6044df2361110001bb887d8d635b75e4aa151362a55 |
 
-* No rule, constant or threshold was changed after results were seen. Two specification problems found
-  afterwards are reported in §5, not fixed.
-* The final holdout window (2026-11-22 → 2026-12-18) was not read by this stage. `registry.guard` enforces
-  this; `tests/test_quarantine.py` covers it.
+  The hashes cover these four files only. The modules they import (`data/sessions.py`, `data/timeframes.py`,
+  `engines/structure.py`, `engines/indicators.py`, `stats/inference.py` and the rest of `src/`) are covered
+  by git instead: `git diff 2b4f216 -- src tools` shows no change to any file that existed at registration.
+* No rule, constant or threshold was changed after results were seen. Three problems found afterwards are
+  reported in §5. The registered results stand as published; §5.4 adds a disclosed sensitivity run.
+* The final holdout window (2026-11-22 → 2026-12-18) was not read by this stage. `load()` drops every bar in
+  that window and then passes the frame through `registry.guard`; the registered MNQ files end before the
+  window anyway. Because the bars are dropped first, the guard is a second line of defence here, not the
+  mechanism that excludes them. `tests/test_quarantine.py` tests both.
+* **Order of work.** The `data05` and `integrity` stages ran at 12:04 UTC on 2026-12-21, before the
+  registration commit at 12:16 (`run_log.txt`). The daily regime statistics of both samples (trend, realised
+  volatility, terciles) were therefore seen before H13 and H14, which use a volatility filter, were registered.
+  No hypothesis result had been computed at that point.
 
 ## 2. Fields common to every experiment
 
@@ -29,7 +38,7 @@ Phase N task N6. Every number below is generated from `reports/phase_n/replicati
 | **Sample periods** | **N_SAMPLE_2025:** 2025-06-12 22:00 → 2025-09-11 00:00 UTC, about 63 RTH days, calm up-drift. **N_SAMPLE_2026:** 2026-09-10 22:00 → 2026-11-21 00:00 UTC, about 51 RTH days, high-volatility −14.5 % decline. Plus 40 days of warm-up where available; events outside the window are dropped. |
 | **Execution assumptions** | Decision at a bar close. Market entry at the **next** bar's open, which must be ≤ 5 min later and in the same trading date. Exit at the close of the last bar at or before the exit time. Positions close at the end of the CME trading date (except H01). One position at a time: an overlapping event is skipped. No stops or targets. 1 contract. |
 | **Costs** | **BASE:** $1.00/side commission + 1 tick entry + 1 tick exit slippage = **1.5 pt = $3.00** per round trip. **STRESS:** $1.50/side + 2 + 2 ticks = **2.5 pt = $5.00**. MNQ is $2/pt; the tick is 0.25 pt. |
-| **Statistical uncertainty** | t-based 95 % CI of the mean. One-sided trading-day **block bootstrap** p (10,000 resamples). **Random-time null** p (2,000 runs: same 30-minute ET bucket, same direction and holding time). Holm adjustment across the 14 hypotheses in each sample. Minimum detectable effect (MDE) at 80 % power, α = 0.05 one-sided. |
+| **Statistical uncertainty** | 95 % CI of the mean from the day-block bootstrap (percentile). One-sided trading-day **block bootstrap** p (10,000 resamples). **Random-time null** p (2,000 runs: same 30-minute ET bucket, same direction and holding time). Holm adjustment across the 14 hypotheses in each sample. Minimum detectable effect (MDE) at 80 % power, α = 0.05 one-sided. |
 | **Pass rule in one sample** | n ≥ 20; mean net > 0 under BASE **and** STRESS; bootstrap p < 0.05; null p < 0.05. **PROMISING** requires a pass in **both** samples. |
 
 ## 3. Results
@@ -117,8 +126,17 @@ mean per trade that the pooled sample would detect with 80 % power.
 | H13 | 7 | -14.61 | 63.3 | 0.56 | 0.739 | 59.5 |
 | H14 | 75 | 9.59 | 137.5 | 1.24 | 0.228 | 39.5 |
 
-* **What can be ruled out (approximately):** the best-powered tests (B2, H09, H02, H06) would have detected
-  true effects of about 4–17 pt ($8–34) per trade.
+* **What can be ruled out, and how weakly.** The pooled MDEs of the best-powered tests (B2 4.2, H09 7.9,
+  H02 12.9, H06 16.7 pt) describe the pooled sample, but the decision rule needs a pass in **each** sample.
+  Per-sample MDEs are larger (2025 / 2026: B2 3.7 / 8.2, H09 8.2 / 14.2, H02 11.7 / 22.1, H06 13.7 / 31.8).
+  A true effect equal to the pooled MDE would pass the bootstrap leg of the rule in both samples only about
+  **31–36 %** of the time, before the null test is counted.
+* These MDEs also assume independent trades. B2 makes about 11 trades a day, which are correlated within the
+  day, so its true MDE is larger than shown.
+* An effect needs about 90 % power in *each* sample to pass both with about 80 % probability. The 2026
+  sample is the binding one; that level is reached at roughly B2 10, H09 17, H02 26 and H06 37 pt per trade
+  (more for B2 once clustering is allowed for). Only effects of that size or larger are reasonably ruled
+  out; effects of 4–17 pt are not.
 * **What cannot be ruled out:**
   * smaller edges, e.g. 2–5 pt per trade on H05 or H14 (pooled means +2.5 and +9.6 pt);
   * any effect in H11, H12 or H13, which had too few trades to say anything.
@@ -142,6 +160,31 @@ mean per trade that the pooled sample would detect with 80 % power.
      data.
 3. **H11 and H13 were too rare.** They had 3/0 and 6/1 trades; the registry warned that H11 might give fewer
    than 20. Their rejection means "untestable on this data", not "tested and false".
+4. **Phantom trading dates in MNQU25 (independent review R1; a data-handling defect, not a rule change).**
+   * The file has 28 prints while Globex is closed, mostly on weekends (`DATA_INTEGRITY_PHASE_N.md`).
+     `trading_date` gives a weekend print its own date. That date has no RTH data and becomes the previous day
+     of the next Monday, so nine 2025 Mondays lost their previous-day features. For example, H02 had 48 events
+     instead of 57.
+   * **Sensitivity run (not registered; disclosed).** `tools/phase_n_sensitivity.py` reruns the unchanged
+     registered pipeline after dropping bars printed while Globex is closed (28 in 2025, 1 halt print in
+     2026; `data/cleaning.py`, tested in `tests/test_cleaning.py`). Output:
+     `reports/phase_n/sensitivity_closed_bars/`. The code hashes recorded in that run equal the registered
+     ones.
+   * **2026: every number is identical.** In 2025 only these rows change:
+
+     | ID | Registered n / mean / boot p / null p | Without closed-market bars | Pass 2025? |
+     |---|---|---|---|
+     | H02 | 48 / +8.55 / 0.038 / 0.003 | 57 / +9.14 / 0.018 / 0.001 (Holm 0.237) | yes → yes |
+     | H03 | 31 / −18.82 / 0.944 / 0.958 | 32 / −17.80 / 0.933 / 0.950 | no → no |
+     | H06 | 57 / −3.22 / 0.739 / 0.667 | 56 / −0.62 / 0.542 / 0.444 | no → no |
+     | H08 | 24 / +5.43 / 0.354 / 0.347 | 28 / −6.83 / 0.666 / 0.596 | no → no |
+     | H09 | 116 / −9.17 / 0.982 / 1.000 | 123 / −7.47 / 0.972 / 0.998 | no → no |
+     | H13 | 6 / −27.50 / 0.893 / 0.887 | 8 / −33.13 / 0.969 / 0.951 | no → no |
+     | H14 | 31 / +18.04 / 0.136 / 0.023 | 41 / +13.43 / 0.154 / 0.038 | no → no |
+
+   * **No verdict changes.** H02 still passes 2025 and still fails 2026 (−10.25 pt). Every hypothesis is still
+     REJECTED. H08's 2025 sign flips, which shows how fragile 24–28-trade samples are.
+   * For future work, closed-market prints should be removed (and counted) before trading dates are built.
 
 ## 6. Per-experiment detail
 

@@ -28,6 +28,13 @@ SHA-256 manifest). Dates are UTC.
   * `PHASE_N_RESULTS.md`;
   * `PHASE_N_REPORT.md`.
 * Results: `reports/phase_n/*.json`, plus daily regime tables.
+* Independent review (`PHASE_N_REPORT.md` §4), 9 findings, each resolved:
+  * `data/cleaning.py` and `tests/test_cleaning.py`: removal of prints made while Globex is closed. Weekend
+    prints in MNQU25 had created phantom trading dates that wiped out the previous-day features of nine 2025
+    Mondays (review R1).
+  * `tools/phase_n_sensitivity.py`: reruns the unchanged registered pipeline without those bars. Output in
+    `reports/phase_n/sensitivity_closed_bars/`. 2026 is identical and no verdict changes.
+  * Documents corrected: the power statement, the guard wording, the order of work, and seven misquotes.
 
 ### Changed
 * AUDIT_REPORT DATA-05 is now **CONFIRMED**: unadjusted Z26→H27 switch at 2026-12-14 23:01 UTC, spread

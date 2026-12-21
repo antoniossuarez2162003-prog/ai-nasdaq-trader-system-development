@@ -57,9 +57,11 @@ suggest the entry timing adds information.
      regime-specific pattern, would look like.
 4. **DEV profits are concentrated in one session.**
    * Asia: V5B +$1,238.50 of +$1,535.50; V5C +$990 of +$1,158.
-   * In 2025 the Asia session is still the best session (V5B +$322), but every other session loses.
+   * In 2025 the Asia session is still the best session (V5B +$322). The only other positive session is the
+     CLOSE (+$44.50 on 16 trades); every other session loses.
 5. **The stops are inside normal noise, but widening them does not fix the strategy.**
-   * 65–81 % of stopped trades reach their original target within 4 hours after the stop.
+   * 65–81 % of stopped trades reach their original target within 4 hours after the stop (100 % for V5C on
+     VAL, but that is only 9 trades).
    * Widening stops by 2, 4 or 8 ticks (the target scales with the stop) barely changes expectancy:
      2025 V5B goes −1.28 → −1.58 → −1.26 → +0.22 $/trade.
    * The 4-hour statistic has no random baseline, so it is descriptive. The buffer test is the controlled
@@ -80,10 +82,12 @@ timing beat random entries only on the split they were selected on.
      at the end of the data supplies +$1,458 of the +$1,645.
 2. **The entries carry no detectable information.** Random entries with the same direction, stop distance and
    3R target do about as well: the actual result sits at the 57th–84.5th percentile in every split.
-3. **The profitable direction is simply the sample's trend.**
+3. **The profitable side is the sample's trend, but the entries' direction choice adds nothing.**
    * DEV, which declined: shorts +$2,224, longs −$497. Flipping all entries gives −$54.93 per trade.
    * 2025, which rose: longs +$1,411, shorts −$344.50. Flipping all entries gives **+$14.94** per trade,
-     **better** than the actual +$11.00.
+     **better** than the actual +$11.00. In 2025, therefore, the profit does not come from choosing the
+     direction: it comes from the trade geometry (wide stops, 3R targets, a few large winners): even the
+     mirror-image trades pay.
    * The 4H/1H "bias" behaves like a lagging trend filter, and the sweep and 1M trigger add nothing measurable
      on top of it. See `ICT_MTF_WEAKNESSES.md` for the component tests.
 4. **The stops are not too tight.**

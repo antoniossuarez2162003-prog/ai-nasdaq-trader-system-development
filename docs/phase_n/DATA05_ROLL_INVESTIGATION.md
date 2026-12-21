@@ -3,7 +3,9 @@
 Phase N task N2. Source: `reports/phase_n/data05_roll_investigation.json`, produced by
 `tools/phase_n_runs.py data05`.
 
-**Purpose.** Data integrity only. The run compared prices between sources and evaluated no strategy. It reads
+**Purpose.** Data integrity. The run compared prices between sources and re-ran no strategy. It did read the
+stored v2.0 holdout trade lists, to re-mark the trades open across the roll (§4); that is a re-reading of
+results already published, not a new evaluation. It reads
 files that overlap the quarantined holdout window, under the `DATA_INTEGRITY` exemption of
 `registry.guard`. Both runs are logged in `reports/phase_n/quarantine_exemptions.jsonl`.
 
@@ -42,8 +44,8 @@ All differences are close prices, NQ1 minus the other source, on common 1-minute
 
 **The roll.**
 
-* **MNQ=F** steps by −271.25 pt relative to NQ1 at **2026-12-14 16:31 UTC**: Yahoo's continuous series moved to
-  H27 during the Monday session.
+* The difference **NQ1 − MNQ=F** steps by −271.25 pt at **2026-12-14 16:31 UTC**: Yahoo's continuous series
+  MNQ=F moved up to the H27 price during the Monday session, while NQ1 stayed on Z26.
 * **NQ1** opens the next session, **2026-12-14 23:01 UTC** (18:00 ET), with a **+216.75 pt** gap. This is the
   largest session-open gap in the window; the next largest is +123.5. Its offset to MNQ=F goes from −272.75
   before that open to −0.125 after it. NQ1 therefore switched Z26 → H27 at that open **without any

@@ -28,7 +28,7 @@ Swings are k = 2 fractals at every timeframe: a pivot needs 2 lower highs, or 2 
 |---|---|---|---|
 | W1 | Swing confirmation | A k = 2 fractal is only known **2 bars after the pivot**: 10 min on 5M, 2 h on 1H, 8 h on 4H. By confirmation, price has usually moved more than a bar's range away from the swing. Every BOS/CHOCH and every sweep level is therefore late. | Median move between pivot and confirmation, 2025 / 2026: 5M 13.25 / 31.25 pt; 1H 52 / 113 pt; 4H 120.5 / 299.9 pt. That is 1.2–1.5× the median bar range. |
 | W2 | Liquidity detection | "Liquidity" is **every** 5M fractal swing (4,530 in 2025, 3,696 in 2026). There is no notion of a significant pool such as equal highs/lows, session or prior-day extremes, or untouched old swings. | 4,393 and 3,520 5M sweep events. |
-| W3 | Sweep definition | A sweep is a 5M bar that wicks through a swing and closes back inside, counted only for the first breach. As a stand-alone signal it predicts **no reversal**. | 30-minute reversal after a 5M sweep, mean net points: 2025 −0.39 (n 1,737, bootstrap p 0.70; MDE 1.9 pt); 2026 **−3.86** (n 1,416). In 2026 price continued *through* the swept level significantly more often than not. |
+| W3 | Sweep definition | A sweep is a 5M bar that wicks through a swing and closes back inside, counted only for the first breach. As a stand-alone signal it predicts **no reversal**. | 30-minute reversal after a 5M sweep, mean net points: 2025 −0.39 (n 1,737, bootstrap p 0.70; MDE 1.9 pt); 2026 **−3.86** (n 1,416). In 2026 the mean is negative: on average price continued *through* the swept level. |
 | W4 | Bias | The bias is the direction of the latest HTF structure event **however old it is**. It has no recency limit and no strength measure. It is a lagging trend filter, whose value depends on the sample's trend. | 4H/1H agreement → next 60 min, in the bias direction: 2025 −4.63 pt (hit 47 %, p 0.93); 2026 +17.28 pt (hit 56 %, bootstrap p 0.03, null p 0.01). Positive only in the trending 2026 decline; this does not replicate. |
 | W5 | Entry trigger | Any new 1M structure event triggers. 1M k = 2 fractals are dominated by noise; the 1M "confirmation" adds no measurable information over the bias. | 1M event with the bias → next 30 min: 2025 −3.69 pt (PF 0.77); 2026 +9.55 pt (p 0.055), the same sign pattern as W4. Trades: a 1-bar entry delay *improves* DEV results (FAILURE_ANALYSIS §3.5). |
 | W6 | Stop placement | The stop sits exactly at the latest opposite 5M swing: **0 buffer**, and **no maximum distance**. Risk per trade therefore ranges from a few points to over 300 pt. The swing is also where other traders' stops cluster, so fills there are the worst of the day. | Stop distance p10 / median / p90: DEV 17 / 56 / 189 pt; VAL 49 / 90 / 301 pt. A handful of trades decides each sample's P&L. |
@@ -45,15 +45,16 @@ Swings are k = 2 fractals at every timeframe: a pivot needs 2 lower highs, or 2 
 * The sweep (W3) is useless as defined, and actively wrong in 2026.
 * Bias (W4) and the 1M trigger (W5) "work" only in the 2026 down-trend, where any trend filter works. In 2025
   they are negative.
-* ICT_MTF's DEV and 2025 profits match this. The winning side was always the sample's trend direction
-  (FAILURE_ANALYSIS §3.3). Its entries are indistinguishable from random entries with the same direction and
-  stops.
+* ICT_MTF's DEV and 2025 profits match this. The winning side was the sample's trend direction, but in 2025
+  flipping every entry does even better (FAILURE_ANALYSIS §3.3), so the direction choice itself carries no
+  information; the result comes from trade geometry. Its entries are indistinguishable from random entries
+  with the same direction and stops.
 * This does **not** prove that every ICT/SMC concept is worthless. It shows that this implementation's
   definitions carry no measurable edge on genuine MNQ data in two regimes.
-* The registry tested more careful versions, with negative results:
-  * H03: sweep of significant levels (PDH/PDL/ONH/ONL) with reversal;
-  * H11: sweep + displacement + structure shift;
-  * H13: sweeps on low-volatility days.
+* The registry tested more careful versions:
+  * H03, sweep of significant levels (PDH/PDL/ONH/ONL) with reversal: **negative** in both years;
+  * H11, sweep + displacement + structure shift: **untestable** (3 and 0 trades);
+  * H13, sweeps on low-volatility days: **untestable** (6 and 1 trades).
 
   See `PHASE_N_RESULTS.md`.
 

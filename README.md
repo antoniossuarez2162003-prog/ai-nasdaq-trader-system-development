@@ -14,6 +14,11 @@ raises `LiveTradingDisabledError`, and no flag or environment variable changes t
   frozen EMA baselines also lost money on 2025 data.
 * The system works as a measuring instrument. The strategies it measured did not pass.
 
+**Phase N (edge discovery).** 14 new hypotheses were pre-registered and tested against 2 benchmarks on two
+genuine MNQ samples, in 2025 and 2026. They cover structure, liquidity sweeps, displacement, volatility, volume,
+session effects and SMC composites. **None passed in both samples, so the available evidence does not support a
+defensible MNQ edge.** The holdout stayed locked. See `docs/phase_n/PHASE_N_REPORT.md`.
+
 ## Layout
 
 ```
@@ -47,6 +52,8 @@ python -m nasdaq_trader paper-replay <file> --strategy EMA_V5B --run-dir runs/p1
 python -m nasdaq_trader verify-journal runs/p1/journal.jsonl
 python -m nasdaq_trader dashboard out --port 8765      # local, read-only
 python tools/real_data_runs.py <stage>   # validate | parity | frozen | impact | dev | val | exploratory | screening | ml | funnel | integrity | holdout-dryrun | paper-parity
+python tools/phase_n_runs.py <stage>     # data05 | integrity | failure | ict | replicate  (Phase N)
+python tools/phase_n_sensitivity.py      # Phase N post-review sensitivity run (not registered)
 ```
 
 The `holdout` stage refuses to run a second time: the lock file `reports/real/HOLDOUT_EVALUATED.lock` exists.
@@ -70,6 +77,10 @@ The `holdout` stage refuses to run a second time: the lock file `reports/real/HO
 | `docs/TEST_PLAN.md` | Tests and what each proves |
 | `docs/DEPLOYMENT_READINESS.md` | Readiness verdict: not ready for live; simulation only |
 | `docs/PROJECT_INVENTORY.md`, `docs/BASELINE_AUDIT.md`, `docs/PROJECT_GAP_ANALYSIS.md` | Phase A audit |
+| `docs/phase_n/PHASE_N_REPORT.md` | Phase N answer, evidence, independent review, limits, next steps |
+| `docs/phase_n/HYPOTHESIS_REGISTRY.md`, `PHASE_N_RESULTS.md` | Pre-registered hypotheses and every result |
+| `docs/phase_n/DATA05_ROLL_INVESTIGATION.md`, `DATA_INTEGRITY_PHASE_N.md` | NQ proxy roll; data integrity and regimes |
+| `docs/phase_n/FAILURE_ANALYSIS.md`, `ICT_MTF_WEAKNESSES.md` | Why V5B, V5C and ICT_MTF failed |
 | `CHANGELOG.md` | Change history |
 
 ## Safety

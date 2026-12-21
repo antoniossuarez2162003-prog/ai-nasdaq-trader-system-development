@@ -37,8 +37,16 @@ Both are genuine single-contract MNQ exports with 1-minute bars stamped at bar *
   first bar. Full list: `integrity_phase_n.json`, `MNQU25.bars_while_globex_closed`.
 * They are vendor artefacts or off-exchange records, not tradable prices. They fall outside every Phase N
   hypothesis window, which only trades 09:30–16:00 ET on weekdays, plus H01's overnight hold.
-* They were left in the file (raw data is not edited). The only visible effect is the odd "session first/last
-  bar" counts above.
+* They were left in the file (raw data is not edited).
+* **Correction after the independent review (R1).** An earlier version of this page said the only effect was
+  the odd "session first/last bar" counts. That was wrong. `sessions.trading_date` gives a Saturday or Sunday
+  print its own trading date. That phantom date has no RTH data, and it becomes the "previous day" of the
+  following Monday. In N_SAMPLE_2025 this erased the previous-day features of **nine Mondays** (06-16, 06-23,
+  07-21, 07-28, 08-04, 08-11, 08-18, 08-25, 09-08). That affected H02, H08, the PDH/PDL levels of H03, H04,
+  H11 and H13, the volatility filter of H13 and H14, and H09's 10-day median. The 2026 file is not affected:
+  its one closed-market print falls on the same trading date as normal bars.
+* The effect on the results is measured in `PHASE_N_RESULTS.md` §5.4 (sensitivity run without these bars).
+  No verdict changes.
 
 **Timestamp convention.** A timestamp is the close of the bar, so the 09:30 ET bar is stamped 09:31. A
 one-minute offset error would move the opening volume spike by one minute. The check below confirms the
@@ -49,8 +57,11 @@ convention.
     in 10 of 14 weeks.
   * MNQZ26_EXT: the ratio is 4.4–7.3× in every week, including the 3 weeks after the Nov 1 DST change; it is
     the weekly maximum in 5 of 11 weeks.
-  * In the other weeks the maximum is 09:31–09:45, which is normal around data releases.
-* **Conclusion:** no week shows the spike at 09:29 or 09:31 *instead of* 09:30. The timestamps follow
+  * In the other weeks the weekly maximum falls at 09:31–09:45. In four MNQU25 weeks it is at 09:31. That is
+    normal around data releases and is not evidence of an offset, because the 09:30 bar is still 5.3× or more
+    the 09:29 bar in those weeks.
+* **Conclusion:** the opening spike starts on the 09:30 bar in every week; no week shows it starting at 09:29
+  or 09:31. The timestamps follow
   the bar-close convention and the UTC→ET conversion handles DST correctly in both directions.
 
 **EXT vs FROZEN copy of MNQZ26.**

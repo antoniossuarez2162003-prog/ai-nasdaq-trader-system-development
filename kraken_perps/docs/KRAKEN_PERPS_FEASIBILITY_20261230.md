@@ -151,6 +151,33 @@ private access) is **not** started and still needs separate approval.
   - An independent recalculation from the raw files, without the simulator, matched every figure.
   - This is an engine check, not a strategy result.
 
+## 9. Fees and limit orders (2026-12-30)
+
+**Fees, from Kraken's public `/derivatives/api/v3/feeschedules` endpoint** (live; values in percent). There are
+7 schedules:
+
+| Schedule | Entry tier maker / taker | Top tier |
+|---|---|---|
+| Linear Multi-Collateral Rebate Fees (Kraken Pro / API) | 0.02% / 0.05% | −0.006% / 0.0125% at $5bn+ 30-day volume |
+| Consumer Linear Fees (Kraken app) | **0.25% / 0.25%** | single tier |
+| MTF, inverse and incentive variants | 0.02% / 0.05% | similar tiers |
+
+Third-party sources agree (Kraken Pro futures 0.02%/0.05%; Kraken app perps 0.25% to open and to close). Which
+schedule an EEA account gets is shown only in the account itself, so the engine takes the schedule as an input,
+with Kraken Pro as the default. **The earlier 0.05% taker assumption was right for Kraken Pro but five times too
+low for the app.** On the PF_XBTUSD engine check, fees were 0.58 (Pro) against 2.88 (app) on 1,152.75 traded.
+
+**Limit orders** are now simulated: post-only and regular, cancel and replace, expiry, and maker rebates. Fills
+follow a trade-through rule (see `sim.py`). A real-data check (a buy 1% below the first close on PF_XBTUSD 1h)
+filled on exactly the bar and price an independent calculation predicted, with the maker fee.
+
+Tests: 66 passed.
+
+Sources: [Kraken Pro fees](https://www.kraken.com/pro/fees),
+[Kraken vs Kraken Pro](https://www.kraken.com/learn/kraken-vs-kraken-pro),
+[Datawallet: Kraken fees explained](https://www.datawallet.com/crypto/kraken-fees-explained),
+[Milk Road: Kraken review](https://milkroad.com/reviews/kraken/).
+
 ## Sources
 
 - Kraken blog: [Europe's largest regulated futures offering](https://blog.kraken.com/news/euro-reg-futures)

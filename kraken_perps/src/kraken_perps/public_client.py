@@ -24,6 +24,7 @@ ALLOWED_PATHS = (
     re.compile(r"^/derivatives/api/v3/tickers$"),
     re.compile(r"^/derivatives/api/v3/orderbook$"),
     re.compile(r"^/derivatives/api/v3/historical-funding-rates$"),
+    re.compile(r"^/derivatives/api/v3/feeschedules$"),  # public; /feeschedules/volumes is private
     re.compile(r"^/api/charts/v1/(trade|mark|spot)/[A-Z0-9_]{3,30}/(" + "|".join(CHART_INTERVALS) + r")$"),
 )
 ALLOWED_PARAMS = {"symbol", "from", "to"}

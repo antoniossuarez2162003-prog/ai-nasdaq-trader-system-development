@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .capture import capture_candles, capture_endpoint, load_candles, load_endpoint
 from .contracts import spec_from_instruments
+from .fees import APP_SCHEDULE, PRO_SCHEDULE, fee_schedule_from_payload
 from .market_data import parse_funding
 from .public_client import PublicClient
 from .sim import RiskLimits, Simulator, flat, hold
@@ -22,7 +23,7 @@ def _epoch(s: str) -> int:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="kraken_perps", description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    a = sub.add_parser("capture-specs", help="snapshot /instruments and /instruments/status")
+    a = sub.add_parser("capture-specs", help="snapshot /instruments, /instruments/status and /feeschedules")
     a.add_argument("--out", required=True, type=Path)
     a = sub.add_parser("capture-funding", help="snapshot historical funding rates")
     a.add_argument("--symbol", required=True)
@@ -40,6 +41,9 @@ def main(argv=None) -> int:
     a.add_argument("--specs", required=True, type=Path, help="capture-specs run folder (the /instruments part)")
     a.add_argument("--candles", required=True, type=Path)
     a.add_argument("--funding", type=Path)
+    a.add_argument("--fees", required=True, type=Path, help="capture-specs run folder (the /feeschedules part)")
+    a.add_argument("--fee-schedule", default=PRO_SCHEDULE, help=f"default {PRO_SCHEDULE!r}; app: {APP_SCHEDULE!r}")
+    a.add_argument("--prior-volume", type=float, default=0.0, help="30-day USD volume before the run")
     a.add_argument("--platform", default="europa")
     a.add_argument("--hold", type=float, default=0.0, help="fixed position in contracts; 0 = flat")
     a.add_argument("--equity", type=float, default=1000.0)
@@ -49,7 +53,8 @@ def main(argv=None) -> int:
     if args.cmd == "capture-specs":
         c = PublicClient()
         for path, name in (("/derivatives/api/v3/instruments", "instruments"),
-                           ("/derivatives/api/v3/instruments/status", "instruments_status")):
+                           ("/derivatives/api/v3/instruments/status", "instruments_status"),
+                           ("/derivatives/api/v3/feeschedules", "feeschedules")):
             print(capture_endpoint(c, path, None, args.out, name))
     elif args.cmd == "capture-funding":
         print(capture_endpoint(PublicClient(), "/derivatives/api/v3/historical-funding-rates",
@@ -63,8 +68,9 @@ def main(argv=None) -> int:
         candles, rep = load_candles(args.candles)
         spec = spec_from_instruments(load_endpoint(args.specs), rep["symbol"], platform=args.platform)
         funding = parse_funding(load_endpoint(args.funding)) if args.funding else []
-        sim = Simulator(spec, candles, rep["interval"], funding, limits=RiskLimits(max_leverage=args.max_leverage),
-                        initial_equity=args.equity)
+        fees = fee_schedule_from_payload(load_endpoint(args.fees), args.fee_schedule, args.prior_volume)
+        sim = Simulator(spec, candles, rep["interval"], fees, funding,
+                        limits=RiskLimits(max_leverage=args.max_leverage), initial_equity=args.equity)
         res = sim.run(hold(args.hold) if args.hold else flat)
         print(json.dumps({"data": rep, "metrics": res.metrics,
                           "events": [e.__dict__ for e in res.events][:20]}, indent=1, default=str))

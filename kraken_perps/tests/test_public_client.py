@@ -14,7 +14,7 @@ class FakeTransport:
 
 @pytest.mark.parametrize("path", [
     "/derivatives/api/v3/instruments", "/derivatives/api/v3/instruments/status", "/derivatives/api/v3/tickers",
-    "/derivatives/api/v3/orderbook", "/derivatives/api/v3/historical-funding-rates",
+    "/derivatives/api/v3/orderbook", "/derivatives/api/v3/historical-funding-rates", "/derivatives/api/v3/feeschedules",
     "/api/charts/v1/trade/PF_XBTUSD/1h", "/api/charts/v1/mark/PF_ETHUSD/1m"])
 def test_public_paths_allowed(path):
     t = FakeTransport()
@@ -26,7 +26,7 @@ def test_public_paths_allowed(path):
     "/derivatives/api/v3/sendorder", "/derivatives/api/v3/accounts", "/derivatives/api/v3/openpositions",
     "/derivatives/api/v3/cancelallorders", "/derivatives/api/v3/instruments?x=1", "https://evil.example/x",
     "/derivatives/api/v3/instruments/../sendorder", "/api/charts/v1/trade/PF_XBTUSD/2h",
-    "/derivatives/api/v3/historicalfundingrates"])
+    "/derivatives/api/v3/historicalfundingrates", "/derivatives/api/v3/feeschedules/volumes"])
 def test_everything_else_refused_before_any_request(path):
     t = FakeTransport()
     with pytest.raises(PublicEndpointError):

@@ -12,11 +12,12 @@ live endpoint check).
 
 | Module | What it does |
 |---|---|
-| `public_client.py` | GET-only client for `futures.kraken.com`. An allowlist covers instruments, status, tickers, order book, funding history and charts; everything else is refused before any request. Requests are spaced and every response is hashed. |
+| `public_client.py` | GET-only client for `futures.kraken.com`. An allowlist covers instruments, status, tickers, order book, funding history, fee schedules and charts; everything else (including the private `/feeschedules/volumes`) is refused before any request. Requests are spaced and every response is hashed. |
 | `capture.py` | Saves each response byte-for-byte into a **new** run folder (never overwritten) with a `manifest.json` of URL, time and SHA-256. Loading re-hashes everything, drops still-forming candles and reports gaps. Nothing is filled or repaired. |
 | `market_data.py` | Candle and funding parsing. Inconsistent or conflicting data raises. |
 | `contracts.py` | Contract spec from an `/instruments` snapshot, using the **platform-specific retail margin schedule** (default `europa`). It never falls back to the generic margin levels. Leverage is hard-capped at 10x. |
-| `sim.py` | Deterministic simulator: next-bar-open fills with slippage and taker fee, hourly funding, conservative liquidation, leverage and position caps, and daily-loss and drawdown kill switch. |
+| `fees.py` | Fee schedules from the public `/feeschedules` endpoint (percent converted to fractions), tiered by trailing 30-day volume, with maker rebates. |
+| `sim.py` | Deterministic simulator: market orders at the next open with slippage; post-only and regular limit orders with a trade-through fill rule; maker and taker fees from the schedule; hourly funding; conservative liquidation; leverage and position caps; daily-loss and drawdown kill switch. |
 
 ## Usage
 
@@ -30,7 +31,7 @@ python -m kraken_perps capture-funding --symbol PF_XBTUSD --out data
 python -m kraken_perps capture-candles --symbol PF_XBTUSD --interval 1h --start 2026-12-01 --end 2026-12-30 --out data
 python -m kraken_perps verify data/PF_XBTUSD_trade_1h_<stamp>
 python -m kraken_perps engine-check --specs data/instruments_<stamp> --candles data/PF_XBTUSD_trade_1h_<stamp> \
-    --funding data/funding_PF_XBTUSD_<stamp> --hold 0.01
+    --funding data/funding_PF_XBTUSD_<stamp> --fees data/feeschedules_<stamp> --hold 0.01
 python -m pytest
 ```
 
@@ -39,10 +40,16 @@ result says nothing about profitability.**
 
 ## Known assumptions and limits
 
-- **Fees** default to 0.05% taker, an assumption not checked against Kraken's current EEA fee schedule. Every
-  result records `fee_source`.
+- **Fees** come from Kraken's published schedules. On 2026-12-30 Kraken Pro / API ("Linear Multi-Collateral
+  Rebate Fees") was 0.02% maker / 0.05% taker at the entry tier, and the Kraken app ("Consumer Linear Fees") was
+  0.25% / 0.25%. Which applies depends on how the account trades. Kraken Pro is the default; pass
+  `--fee-schedule "Consumer Linear Fees"` for the app. The account's real 30-day volume is private, so it is an
+  input (`--prior-volume`, default 0). Promotions such as fee-free periods are not modelled.
 - **Platform:** `europa` as the EEA platform is inferred from the live data, not documented by Kraken.
 - **Collateral:** a single USD balance. Multi-collateral haircuts are not modelled.
 - **Prices:** funding and liquidation use trade candles as a mark-price proxy. Liquidation fills at the bar's
   adverse extreme, which overstates losses.
-- **Orders:** market orders only (no maker fills or limit orders yet).
+- **Limit orders:** candles show nothing about queue position, so a resting order fills only when the price
+  trades through it by a tick, and fills all-or-nothing at its limit price. This understates fills; it never
+  fills an order the market didn't clearly reach. The post-only check uses the bar close, not the real best
+  bid/ask. Only one working order at a time; no partial fills or reduce-only flag yet.

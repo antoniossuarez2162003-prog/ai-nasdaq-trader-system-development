@@ -59,3 +59,23 @@ result says nothing about profitability.**
 | Study | Status |
 |---|---|
 | S1: four daily rules on BTC and ETH perpetuals (`docs/studies/`) | Pre-registered, then run. **No rule passed discovery**; confirmation not run. |
+
+## Daily capture (running on the owner's PC since 2026-12-30)
+
+`tools/daily_capture.py` runs once a day as the Windows scheduled task `KrakenPerpsDailyCapture`:
+
+- **When:** 03:17 local time. It runs late if the PC was off, and catches up to 14 missed days.
+- **What:** for PF_XBTUSD and PF_ETHUSD, the funding history plus 1h trade, 1h mark and 1m trade candles for each
+  completed UTC day, and instrument and fee-schedule snapshots.
+- **Where:** `<USER_HOME>\KRAKEN_PERPS\capture\data\<day>`, mirrored to `<USB_ROOT>\KRAKEN_PERPS_CAPTURE\<day>`.
+  Every file is re-hashed on the USB and the day is marked `MIRROR_VERIFIED.json`. Nothing is overwritten. If
+  the USB is absent, mirroring is skipped and done on a later run.
+- **Size:** about 3 MB per day (about 1.1 GB per year).
+- **Log:** `<USER_HOME>\KRAKEN_PERPS\capture\logs\capture.log`. A non-zero exit code means a day or a mirror
+  failed and will be retried.
+- **Code:** a clone of this branch in `<USER_HOME>\KRAKEN_PERPS\repo`, run with the system Python (standard
+  library only). Update it with `git pull` there.
+- **Stop it:** `Disable-ScheduledTask -TaskName KrakenPerpsDailyCapture`, or remove it with
+  `Unregister-ScheduledTask`.
+
+First run: 14 days (2026-12-16 → 2026-12-29), 140 requests, 0 failures, 0 gaps, all 14 days verified on the USB.

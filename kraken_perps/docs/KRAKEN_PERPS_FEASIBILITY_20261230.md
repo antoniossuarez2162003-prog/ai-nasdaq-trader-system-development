@@ -14,8 +14,8 @@ data, configuration, risk limits or holdout with the MNQ project.
   - **[K]** stated on a Kraken-owned page (seen through search excerpts)
   - **[3P]** third-party only (news, reviews, SDK changelogs)
   - **[UNVERIFIED]** conflicting or inferred; must be checked before it is relied on
-- Nothing here was tested against a live endpoint. No endpoint path, rate limit or contract spec should be coded
-  as fact until it has been checked against the live public API (step 1 of section 6).
+- **Update, same day:** the public endpoints were then checked live (section 7). Where the check and the
+  sections below disagree, section 7 wins.
 
 ## 1. Who provides Kraken derivatives in the EEA
 
@@ -33,7 +33,7 @@ data, configuration, risk limits or holdout with the MNQ project.
 |---|---|---|
 | Is Cyprus covered? | Kraken offers derivatives "in EEA countries where Kraken offers derivatives". It publishes no country list that I could find. Cyprus is an EEA state and the provider is licensed in Cyprus, so eligibility is **likely but not confirmed**. | [UNVERIFIED] |
 | Onboarding requirements | Full identity verification, a tax identification number, client classification (retail or professional), and a **MiFID II appropriateness assessment** (knowledge and experience questionnaire) before access. | [3P] (consistent across sources) |
-| Retail leverage | **Up to 10x** for EEA clients. The 50x and 100x figures in Kraken's general guides are for non-EEA entities. | [3P], consistent; not seen on a Kraken EU page |
+| Retail leverage | **Up to 10x** for EEA clients. The 50x and 100x figures in Kraken's general guides are for non-EEA entities. | [3P]; **supported by the live API** (section 7: `europa` retail initial margin is 10%) |
 | Who can confirm | Only the account owner, by checking in the Kraken app (with Cyprus residency) whether Futures is offered and by passing the appropriateness test. **This is not needed for research or paper work and is not part of this stage.** | — |
 
 Conclusion: a Cyprus-resident retail client can **probably** access Kraken's EEA perpetuals at up to 10x after the
@@ -58,19 +58,19 @@ simulator** fed by Kraken's public market data. That matches the project's rules
 | Instrument list and specs (tick size, contract size, type) | `https://futures.kraken.com/derivatives/api/v3/instruments` | [K] |
 | Tickers (mark, index, funding, open interest) | `https://futures.kraken.com/derivatives/api/v3/tickers` | [K] |
 | Order book | `https://futures.kraken.com/derivatives/api/v3/orderbook?symbol=…` | [K] |
-| Historical funding rates | `.../derivatives/api/v3/historical-funding-rates?symbol=…`. A guide spells it `historicalfundingrates`. | [K], **path conflict** |
-| OHLC candles | Charts API `https://futures.kraken.com/api/charts/v1/trade/{symbol}/{interval}`. Older candles are **not paginated**, so deep history may be unavailable. | [K], [UNVERIFIED] path |
+| Historical funding rates | `.../derivatives/api/v3/historical-funding-rates?symbol=…` (also `/api/v4/historicalfundingrates`). The v3 spelling without hyphens returns **404**. | **Live-checked** |
+| OHLC candles | Charts API `https://futures.kraken.com/api/charts/v1/{trade|mark|spot}/{symbol}/{interval}?from=&to=` (seconds). At most 2,000 candles per request; older history **is** reachable by time range. | **Live-checked** |
 | Streaming | WebSocket `wss://futures.kraken.com/ws/v1` (public feeds: book, ticker, trade) | [K] |
 | Rate limits | Public endpoints **do not consume** the private request budget. Private calls get 500 cost units per 10 s. `/history` has its own pool of 100 tokens, refilled 100 per 10 min. Public historical endpoints are rate-limited per IP. | [K] |
-| Funding mechanics | Funding is paid **hourly**, from a premium-to-index TWAP. | [K] (older Kraken MTF page), [UNVERIFIED] for current multi-collateral contracts |
-| Contract specs for PF_XBTUSD | Figures found (tick 1, min lot 0.0001) come from an older page. **Take specs from the live `/instruments` response, never hard-coded.** | [UNVERIFIED] |
+| Funding mechanics | Funding is paid **hourly**, from a premium-to-index TWAP. | **Live-checked**: hourly timestamps in the funding history |
+| Contract specs for PF_XBTUSD | See section 7. **Take specs from the live `/instruments` response, never hard-coded.** | **Live-checked** |
 
 ## 5. Feasibility verdict
 
 | Capability | Verdict | Why |
 |---|---|---|
 | Public market-data capture (instruments, tickers, funding, candles, book) | **Feasible at €0** (pending live check) | Public, unauthenticated, documented, no budget cost |
-| Research and backtests on perps | **Feasible, with a data-depth caveat** | Candle history is not paginated, so long history must be built by **forward capture**, like the MNQ Yahoo capture |
+| Research and backtests on perps | **Feasible** | Candle history reaches back by time range (PF_XBTUSD hourly candles back to at least January 2023; funding history about one year per request) |
 | Paper trading | **Feasible only as a local simulator** | No public exchange demo since July 2026 |
 | Exchange-side sandbox | **Not available** without qualified-client onboarding | Kraken API team; out of scope |
 | Private account access (balances, positions) | **Not started; needs owner approval** | Needs an API key, so it stays blocked by the project rules |
@@ -79,8 +79,7 @@ simulator** fed by Kraken's public market data. That matches the project's rules
 
 ## 6. Proposed next steps (awaiting owner approval; nothing below has been built)
 
-1. **Verify endpoints live**: one read-only run against the public endpoints in section 4. Record HTTP status,
-   schema and SHA-256 of each response, and correct the paths above.
+1. ~~**Verify endpoints live**~~: **done** (section 7).
 2. **Package skeleton** `kraken_perps/` with its own `src/`, `tests/` and README. Add a test that fails if anything
    under `kraken_perps/` imports `nasdaq_trader`, or the reverse.
 3. **Public data capture**: instruments, funding history, candles and tickers. Files are written exclusively and
@@ -91,6 +90,50 @@ simulator** fed by Kraken's public market data. That matches the project's rules
    An `assert_simulation_only()` equivalent, and no private-endpoint client in the code at all.
 6. **Only after a separate approval**: a design for **read-only** private access (balances and positions only).
    The owner would create any key, with withdrawal and trading permissions disabled. Live trading stays out of scope.
+
+## 7. Live endpoint check (2026-12-30, about 20:10 UTC)
+
+Method: 15 plain public GET requests to `futures.kraken.com`, with no keys, no account and a generic user agent.
+Script: `kraken_perps/tools/public_endpoint_check.py`. Each URL, HTTP status, size and SHA-256 is recorded in
+`kraken_perps/docs/ENDPOINT_CHECK_20261230.json`. The raw responses are market data, so they are kept out of git.
+
+| Endpoint | Result |
+|---|---|
+| `/derivatives/api/v3/instruments` | 200. **206 instruments**, all `flexible_futures` (multi-collateral), all tradeable; **188 are `PF_` perpetuals** |
+| `/derivatives/api/v3/instruments/status` | 200. 206 entries with dislocation and extreme-volatility flags |
+| `/derivatives/api/v3/tickers` | 200. Mark, index, last, bid/ask, funding rate and prediction, open interest, 24h volume |
+| `/derivatives/api/v3/orderbook?symbol=PF_XBTUSD` | 200. Full book (1,688 bids and 1,861 asks). **The lists are not sorted best-first**, so the best price must be computed |
+| `/derivatives/api/v3/historical-funding-rates?symbol=PF_XBTUSD` | 200. 9,080 **hourly** records, 2025-12-17 → 2026-12-30. Each has `fundingRate` (absolute) and `relativeFundingRate` |
+| `/derivatives/api/v3/historicalfundingrates?...` | **404**. The unhyphenated path is wrong |
+| `/derivatives/api/v4/historicalfundingrates?...` | 200, same data as the hyphenated v3 path |
+| `/api/charts/v1/` | 200: `["mark", "spot", "trade"]` |
+| `/api/charts/v1/{trade,mark}/PF_XBTUSD/{1m,1h}` | 200. 2,000 candles by default (1m covers about 33 hours) |
+| Same, with `?from=&to=` | 200. **January 2023 hourly (745 bars) and June 2026 one-minute data were returned**, so deep history is reachable |
+| `/api/history/v2/market/PF_XBTUSD/executions` | 200. 1,000 trades per page plus a `continuationToken` (paginated) |
+
+**PF_XBTUSD contract (live):** BTC/USD, linear, tick size 1 USD, contract size 1 (BTC), trade precision 4 decimals
+(minimum 0.0001 BTC), max position 1,600, funding coefficient 8, max relative funding 0.5%, `countriesBanned: []`.
+
+**Margin and eligibility evidence (live):**
+- `marginSchedules` are published **per platform**. For the `europa` and `europa_crypto` platforms the **retail**
+  initial margin is **10%** (that is, 10x maximum), maintenance 5%, with higher margin at larger sizes. The
+  generic `retailMarginLevels` field (1% initial, 100x) does **not** match this and must not be used for an EEA
+  account.
+- **Inference [UNVERIFIED]:** `europa`/`europa_crypto` look like the EEA platforms and `payward_digital_solutions`
+  like the Cyprus entity (it is permitted on all 206 instruments). This matches the 10x EEA cap but is not
+  documented.
+- **Country bans:** the only `countriesBanned` value on any instrument is `GB` (9 instruments). **Cyprus (CY) is
+  banned on none.** That supports, but does not prove, Cyprus eligibility; account-level onboarding still decides.
+
+**Corrections to the first version of this report:**
+1. The historical-funding path is `historical-funding-rates` (v3) or `historicalfundingrates` (v4), not v3
+   unhyphenated.
+2. Candle history **is** reachable by time range. Long backtests do not depend on forward capture alone.
+
+**Engine requirements that follow:** read contract specs and the **platform-specific retail margin schedule**
+from `/instruments` snapshots; cap leverage at the stricter of 10x and the schedule; accrue funding hourly using
+`relativeFundingRate`; compute best bid/ask instead of trusting list order; respect the dislocation and
+extreme-volatility flags (margin multiplier) from `/instruments/status`.
 
 ## Sources
 

@@ -1,0 +1,210 @@
+{
+ "check": "KRAKEN_PERPS public endpoint check",
+ "date_utc": "2026-12-30",
+ "auth": "none (public GET only)",
+ "raw_bodies": "not committed (market data); SHA-256 recorded",
+ "requests": [
+  {
+   "name": "instruments",
+   "url": "https://futures.kraken.com/derivatives/api/v3/instruments",
+   "retrieved_utc": "2026-12-30T20:10:45+00:00",
+   "status": 200,
+   "ms": 309,
+   "bytes": 791087,
+   "sha256": "58ce6e559d61727761badef31a8aafb63cfe3c1957c0c6dfdf265d104fbd8bf5",
+   "json": true,
+   "top_keys": [
+    "instruments",
+    "result",
+    "serverTime"
+   ],
+   "result": "success"
+  },
+  {
+   "name": "instruments_status",
+   "url": "https://futures.kraken.com/derivatives/api/v3/instruments/status",
+   "retrieved_utc": "2026-12-30T20:10:46+00:00",
+   "status": 200,
+   "ms": 149,
+   "bytes": 36238,
+   "sha256": "a4c1ab2aa5108b5ae1c2363417a4ef623964f443dea13529763c309839892a37",
+   "json": true,
+   "top_keys": [
+    "instrumentStatus",
+    "result",
+    "serverTime"
+   ],
+   "result": "success"
+  },
+  {
+   "name": "tickers",
+   "url": "https://futures.kraken.com/derivatives/api/v3/tickers",
+   "retrieved_utc": "2026-12-30T20:10:47+00:00",
+   "status": 200,
+   "ms": 358,
+   "bytes": 122532,
+   "sha256": "4cd748cdabb9c6b9d052ff0bfdd0171ba4f4f10aa35eadda6a613d2ec73577ae",
+   "json": true,
+   "top_keys": [
+    "result",
+    "serverTime",
+    "tickers"
+   ],
+   "result": "success"
+  },
+  {
+   "name": "orderbook_PF_XBTUSD",
+   "url": "https://futures.kraken.com/derivatives/api/v3/orderbook?symbol=PF_XBTUSD",
+   "retrieved_utc": "2026-12-30T20:10:48+00:00",
+   "status": 200,
+   "ms": 144,
+   "bytes": 58698,
+   "sha256": "aa3ca56510698ea75578ab4841e7d4537274a3ac174419d587ccd61fba54422b",
+   "json": true,
+   "top_keys": [
+    "orderBook",
+    "result",
+    "serverTime"
+   ],
+   "result": "success"
+  },
+  {
+   "name": "funding_hyphen_PF_XBTUSD",
+   "url": "https://futures.kraken.com/derivatives/api/v3/historical-funding-rates?symbol=PF_XBTUSD",
+   "retrieved_utc": "2026-12-30T20:10:48+00:00",
+   "status": 200,
+   "ms": 183,
+   "bytes": 1046440,
+   "sha256": "0b2d5762623043eda0fe6c6473edf010e2f3f26a508283824bb71bbcade3b5dc",
+   "json": true,
+   "top_keys": [
+    "rates",
+    "result",
+    "serverTime"
+   ],
+   "result": "success"
+  },
+  {
+   "name": "funding_nohyphen_PF_XBTUSD",
+   "url": "https://futures.kraken.com/derivatives/api/v3/historicalfundingrates?symbol=PF_XBTUSD",
+   "retrieved_utc": "2026-12-30T20:10:49+00:00",
+   "status": 404,
+   "ms": 146,
+   "bytes": 127,
+   "sha256": "7bfe6bcfdf7690a2889420b6a5c5d967b54eb50e03d207d8091f075eda308007",
+   "json": true,
+   "top_keys": [
+    "errors",
+    "result",
+    "serverTime",
+    "status"
+   ],
+   "result": "error"
+  },
+  {
+   "name": "funding_v4_PF_XBTUSD",
+   "url": "https://futures.kraken.com/derivatives/api/v4/historicalfundingrates?symbol=PF_XBTUSD",
+   "retrieved_utc": "2026-12-30T20:10:50+00:00",
+   "status": 200,
+   "ms": 187,
+   "bytes": 1046440,
+   "sha256": "220f621ea214e00a4ee542810063fa62825e3e77806cddfca5709a6bde35c141",
+   "json": true,
+   "top_keys": [
+    "rates",
+    "result",
+    "serverTime"
+   ],
+   "result": "success"
+  },
+  {
+   "name": "charts_root",
+   "url": "https://futures.kraken.com/api/charts/v1/",
+   "retrieved_utc": "2026-12-30T20:10:50+00:00",
+   "status": 200,
+   "ms": 147,
+   "bytes": 23,
+   "sha256": "b0c3b79fa958cad8b4284c818c132eb123169b524bddca6eaeb702d647d95090",
+   "json": true,
+   "top_keys": "list[3]"
+  },
+  {
+   "name": "charts_trade_PF_XBTUSD_1m",
+   "url": "https://futures.kraken.com/api/charts/v1/trade/PF_XBTUSD/1m",
+   "retrieved_utc": "2026-12-30T20:10:51+00:00",
+   "status": 200,
+   "ms": 245,
+   "bytes": 211797,
+   "sha256": "c6a780fd77772e598b13aca36a4b74ce3f469259ec2af1933bbb37a4fc8424a5",
+   "json": true,
+   "top_keys": [
+    "candles",
+    "more_candles"
+   ]
+  },
+  {
+   "name": "charts_trade_PF_XBTUSD_1h",
+   "url": "https://futures.kraken.com/api/charts/v1/trade/PF_XBTUSD/1h",
+   "retrieved_utc": "2026-12-30T20:10:52+00:00",
+   "status": 200,
+   "ms": 176,
+   "bytes": 215904,
+   "sha256": "cc6aeb244a16026e9bf58e8dac9c9de6c86486b74964cbdcc5505c89ec217513",
+   "json": true,
+   "top_keys": [
+    "candles",
+    "more_candles"
+   ]
+  },
+  {
+   "name": "charts_mark_PF_XBTUSD_1h",
+   "url": "https://futures.kraken.com/api/charts/v1/mark/PF_XBTUSD/1h",
+   "retrieved_utc": "2026-12-30T20:10:52+00:00",
+   "status": 200,
+   "ms": 180,
+   "bytes": 279523,
+   "sha256": "582b476e5ac87738b118152b40ad3eec8bc1e491bdc5b59e7e26d73a77ebc8ca",
+   "json": true,
+   "top_keys": [
+    "candles",
+    "more_candles"
+   ]
+  },
+  {
+   "name": "history_executions_PF_XBTUSD",
+   "url": "https://futures.kraken.com/api/history/v2/market/PF_XBTUSD/executions",
+   "retrieved_utc": "2026-12-30T20:10:53+00:00",
+   "status": 200,
+   "ms": 192,
+   "bytes": 804763,
+   "sha256": "99fb306ae7bebd3296b00b354f3c02525184216ac4c49f7d040191d8b1c27569",
+   "json": true,
+   "top_keys": [
+    "continuationToken",
+    "elements",
+    "len"
+   ]
+  },
+  {
+   "name": "charts_paging_1h_2023-01",
+   "status": 200,
+   "bytes": 77672,
+   "sha256": "315780b41c17c029db587cc6a1641480382c8a611e88bc826a586b338c37ad38",
+   "note": "candle range request with from/to (seconds)"
+  },
+  {
+   "name": "charts_paging_1h_2025-01",
+   "status": 200,
+   "bytes": 79391,
+   "sha256": "5a12891fc134d05778f8ab060c0b123ed7d322f969c6109082916dbb0ed25dfb",
+   "note": "candle range request with from/to (seconds)"
+  },
+  {
+   "name": "charts_paging_1m_2026-06-01",
+   "status": 200,
+   "bytes": 48177,
+   "sha256": "e05773bbaa9f97bb3b9d1eeffc800c60f10d4cb6e9c5403ce200815df425be62",
+   "note": "candle range request with from/to (seconds)"
+  }
+ ]
+}

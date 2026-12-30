@@ -1,0 +1,23 @@
+[project]
+name = "nasdaq-trader"
+version = "2.0.0"
+description = "AI NASDAQ TRADER - unified, simulation-only MNQ research and paper-trading system"
+requires-python = ">=3.11"
+dependencies = ["numpy>=1.26", "pandas>=2.1"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q"
+
+[tool.ruff]
+extend-exclude = ["tests/legacy_reference"]
+line-length = 110
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "UP", "SIM"]
+ignore = ["E501", "SIM108", "B905", "E741"]

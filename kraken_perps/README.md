@@ -53,3 +53,9 @@ result says nothing about profitability.**
   trades through it by a tick, and fills all-or-nothing at its limit price. This understates fills; it never
   fills an order the market didn't clearly reach. The post-only check uses the bar close, not the real best
   bid/ask. Only one working order at a time; no partial fills or reduce-only flag yet.
+
+## Studies
+
+| Study | Status |
+|---|---|
+| S1: four daily rules on BTC and ETH perpetuals (`docs/studies/`) | Pre-registered, then run. **No rule passed discovery**; confirmation not run. |

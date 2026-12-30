@@ -77,7 +77,7 @@ simulator** fed by Kraken's public market data. That matches the project's rules
 | Live order execution | **Prohibited** | Project rules; not designed or built |
 | Cyprus retail eligibility | **Likely, unconfirmed** | No primary source; owner-only check |
 
-## 6. Proposed next steps (awaiting owner approval; nothing below has been built)
+## 6. Proposed next steps (steps 2–5 built on 2026-12-30, see section 8)
 
 1. ~~**Verify endpoints live**~~: **done** (section 7).
 2. **Package skeleton** `kraken_perps/` with its own `src/`, `tests/` and README. Add a test that fails if anything
@@ -134,6 +134,22 @@ Script: `kraken_perps/tools/public_endpoint_check.py`. Each URL, HTTP status, si
 from `/instruments` snapshots; cap leverage at the stricter of 10x and the schedule; accrue funding hourly using
 `relativeFundingRate`; compute best bid/ask instead of trusting list order; respect the dislocation and
 extreme-volatility flags (margin multiplier) from `/instruments/status`.
+
+## 8. Build status (2026-12-30)
+
+Steps 2–5 are built in `kraken_perps/src/kraken_perps` (see `kraken_perps/README.md`). Step 6 (read-only
+private access) is **not** started and still needs separate approval.
+
+- **Tests:** 49 passed, 0 failed. They cover MNQ isolation in both directions, absence of private-API code,
+  allowlist refusals, hashing, forming-bar exclusion, tamper detection, gap reporting, margin-schedule selection,
+  the 10x cap, no lookahead, funding sign and missing-funding reporting, fees, liquidation, kill switch,
+  position flips and determinism.
+- **Real-data run:** PF_XBTUSD hourly candles for 2026-12-01 → 2026-12-30 19:00 UTC (716 bars, 0 gaps, 1 forming
+  bar excluded) and one-minute candles for 2026-12-28 → 2026-12-30 (4,101 bars, 0 gaps).
+  - Holding 0.01 BTC on 1,000 USD tripped the 3% daily-loss kill switch on 2026-12-02 and was flattened at the
+    next open. Final equity was 962.69: price P&L −36.45, fees −0.58, funding −0.28.
+  - An independent recalculation from the raw files, without the simulator, matched every figure.
+  - This is an engine check, not a strategy result.
 
 ## Sources
 

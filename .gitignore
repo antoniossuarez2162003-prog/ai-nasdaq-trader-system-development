@@ -24,3 +24,6 @@ runtime/
 *.zip
 *.db
 .env.*
+
+# kraken_perps captures (market data)
+/kraken_perps/data/

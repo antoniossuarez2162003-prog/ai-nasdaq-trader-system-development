@@ -89,3 +89,13 @@ The `holdout` stage refuses to run a second time: the lock file `reports/real/HO
 * Every order needs an HMAC-signed authorization from the deterministic risk engine. The simulated broker rejects
   anything else.
 * The AI assistant is advisory. It has no path to change risk limits or strategies.
+
+
+## Phase O data-source audit
+
+See docs/phase_o/PHASE_O_DATA_ACQUISITION_REPORT_20261221.md for the zero-budget data-source inventory, local NinjaTrader investigation, source limitations, provenance hashes and outstanding data blockers. No new dataset is approved for strategy research by that report.
+
+
+### Phase O multi-contract intake
+
+The manifest-gated individual MNQ contract importer is available as `nasdaq_trader.data.multicontract.load_contract_manifest`. Start from `docs/phase_o/MNQ_CONTRACT_MANIFEST_TEMPLATE.csv`. It accepts NinjaTrader 1-minute Last bars with end-of-bar UTC timestamps, requires source/license metadata and matching SHA-256, validates MNQ tick-grid OHLCV, and returns separate per-expiry datasets. It does not stitch or back-adjust contracts. Only synthetic test fixtures have been used to test the adapter so far; no new market data was promoted.

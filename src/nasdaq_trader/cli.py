@@ -63,7 +63,7 @@ def main(argv=None) -> int:
     add("research", *common, ("--label", {"default": "RUN"}), ("--out", {"default": "out"}),
         ("--mc", {"type": int, "default": 10_000}))
     add("paper-replay", *common, ("--strategy", {"required": True}), ("--run-dir", {"required": True}),
-        ("--profile", {"default": "PERSONAL_MICRO"}))
+        ("--profile", {"default": "PERSONAL_MICRO", "choices": ["PERSONAL_MICRO", "RESEARCH_1LOT"]}))
     add("verify-journal", "path")
     add("dashboard", "dir", ("--port", {"type": int, "default": 8765}))
     a = p.parse_args(argv)

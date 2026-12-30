@@ -11,6 +11,8 @@ from nasdaq_trader.backtest.engine import run_backtest
 from nasdaq_trader.data.synthetic import make_bars
 from nasdaq_trader.live.paper import PaperConfig, PaperTrader
 from nasdaq_trader.risk.profiles import PROFILES
+from nasdaq_trader.risk.accounts import PropFirmRuleSet
+from nasdaq_trader.risk.prop_compliance import PropFirmComplianceGate
 from nasdaq_trader.strategies.base import Signal, Strategy
 
 RISK = replace(PROFILES["RESEARCH_1LOT"], max_trades_per_day=50)
@@ -225,3 +227,187 @@ def test_live_mode_refused():
     with pytest.raises(LiveTradingDisabledError):
         TradovateAdapter()
     assert np.isfinite(1.0)
+
+
+
+def test_paper_trader_compliance_gate_blocks_disallowed_sessions(bars, tmp_path):
+    rules = PropFirmRuleSet(
+        rule_set_version="rules-test",
+        official_source_url="https://example.com/rules",
+        effective_date="2026-12-01",
+        daily_loss_limit_usd=300.0,
+        max_drawdown_usd=1000.0,
+        trailing_drawdown=False,
+        max_contracts=2,
+        max_trades_per_day=6,
+        max_consecutive_losses=4,
+        max_open_positions=1,
+        allowed_instruments=("MNQ",),
+        allowed_sessions=("ASIA",),
+        news_policy="BLOCK_ON_BLACKOUT",
+        consistency_max_day_pct=40.0,
+        evaluation_fee_usd=49.0,
+        evaluation_conditions="Not yet machine-enforced.",
+        payout_conditions="Not yet machine-enforced.",
+    )
+    gate = PropFirmComplianceGate(rules)
+    target = bars.index[600]
+
+    class OneShot(Strategy):
+        name, version = "ONE_SHOT", "1"
+
+        def generate(self, df):
+            if df.index[-1] != target:
+                return []
+            close = float(df.close.iloc[-1])
+            return [Signal(self.name, self.version, target, 1, close - 12.0,
+                           reward_risk=1.5, reference_price=close)]
+
+    eng = PaperTrader(OneShot(), RISK, PaperConfig(str(tmp_path)), compliance_gate=gate)
+    _feed(eng, bars, 601)
+    decisions = [e for e in eng.events if e["kind"] == "DECISION"]
+    assert len(decisions) == 1
+    assert "SESSION_NOT_ALLOWED" in decisions[0]["reasons"]
+    assert not decisions[0]["approved"]
+    assert decisions[0]["session"] != "ASIA"
+    assert eng.snapshot()["prop_consistency"]["closed_trades"] == len(eng.trades)
+
+
+
+def test_prop_compliance_state_rebuilds_identically_after_crash_replay(bars, tmp_path):
+    from nasdaq_trader.data.sessions import SESSION_WINDOWS
+
+    def make_gate():
+        rules = PropFirmRuleSet(
+            rule_set_version="rules-replay-test",
+            official_source_url="https://example.com/rules",
+            effective_date="2026-12-01",
+            daily_loss_limit_usd=300.0,
+            max_drawdown_usd=1000.0,
+            trailing_drawdown=False,
+            max_contracts=2,
+            max_trades_per_day=6,
+            max_consecutive_losses=4,
+            max_open_positions=1,
+            allowed_instruments=("MNQ",),
+            allowed_sessions=tuple(SESSION_WINDOWS),
+            news_policy="BLOCK_ON_BLACKOUT",
+            consistency_max_day_pct=40.0,
+            evaluation_fee_usd=49.0,
+            evaluation_conditions="Replay test only; not a verified firm rule.",
+            payout_conditions="Replay test only; not a verified firm rule.",
+        )
+        return PropFirmComplianceGate(rules)
+
+    cfg = PaperConfig(str(tmp_path / "prop-replay"))
+    eng = PaperTrader(HourlyProbe(), RISK, cfg, compliance_gate=make_gate())
+    split = min(1800, len(bars) // 2)
+    _feed(eng, bars, split)
+    checkpoint = eng.checkpoint()
+    _feed_from(eng, bars, split, len(bars))
+    expected = eng.snapshot()["prop_consistency"]
+    assert expected is not None
+    assert expected["closed_trades"] == len(eng.trades)
+
+    recovered, report = PaperTrader.recover(
+        HourlyProbe(), RISK, cfg, compliance_gate=make_gate()
+    )
+    assert report["consistent"]
+    assert recovered.snapshot()["prop_consistency"] == expected
+    assert recovered.snapshot()["trades"] == len(recovered.trades)
+    assert checkpoint["prop_consistency"]["closed_trades"] <= expected["closed_trades"]
+    assert recovered.journal.verify_chain()[0]
+
+
+
+# --- MNQ_MASTER_AUDIT_20261228 finding C-1: recovery must verify the checkpoint, not assume it -------------
+
+@pytest.fixture(scope="module")
+def short_bars():
+    return make_bars("2026-10-12 21:00", "2026-10-13 21:00", seed=11, vol_points=3.0)
+
+
+def _run_with_checkpoint(short_bars, run_dir, upto=900, after=950):
+    cfg = PaperConfig(str(run_dir))
+    eng = PaperTrader(HourlyProbe(), RISK, cfg)
+    _feed(eng, short_bars, upto)
+    cp = eng.checkpoint()
+    _feed_from(eng, short_bars, upto, after)
+    return cfg, cp
+
+
+def _entries_blocked(eng, short_bars):
+    eng._seen_signals.clear()
+    before = len(eng.broker.brackets)
+    k = next(i for i in range(eng.i, len(short_bars)) if short_bars.index[i].minute == 0)
+    _feed_from(eng, short_bars, eng.i + 1, k + 1)
+    decisions = [e for e in eng.events if e["kind"] == "DECISION" and e["time"] == short_bars.index[k]]
+    return decisions and all(not d["approved"] for d in decisions) and len(eng.broker.brackets) == before
+
+
+def test_recovery_verifies_checkpoint_state_at_its_bar(short_bars, tmp_path):
+    cfg, cp = _run_with_checkpoint(short_bars, tmp_path)
+    eng, rep = PaperTrader.recover(HourlyProbe(), RISK, cfg)
+    assert rep["consistent"] and rep["checkpoint_verified"] and rep["reason"] is None
+    assert rep["replayed_bars"] == 950 and cp["bars"] == 900
+    assert not eng.risk.state.emergency_stop
+
+
+def test_recovery_flags_bar_log_shorter_than_checkpoint(short_bars, tmp_path):
+    cfg, cp = _run_with_checkpoint(short_bars, tmp_path)
+    lines = (tmp_path / "bars.log").read_text().splitlines()
+    (tmp_path / "bars.log").write_text("\n".join(lines[:700]) + "\n")       # 250 logged bars lost
+    eng, rep = PaperTrader.recover(HourlyProbe(), RISK, cfg)
+    assert rep["replayed_bars"] == 700 < cp["bars"]
+    assert not rep["consistent"] and rep["reason"] == "CHECKPOINT_AHEAD_OF_BAR_LOG"
+    assert eng.risk.state.emergency_stop and eng.broker.net_position() == 0
+    assert _entries_blocked(eng, short_bars)
+
+
+def test_recovery_flags_checkpoint_that_disagrees_with_replay(short_bars, tmp_path):
+    cfg, _ = _run_with_checkpoint(short_bars, tmp_path)
+    saved = json.loads((tmp_path / "checkpoint.json").read_text())
+    saved["realized"] = saved["realized"] + 999.0
+    (tmp_path / "checkpoint.json").write_text(json.dumps(saved, sort_keys=True))
+    eng, rep = PaperTrader.recover(HourlyProbe(), RISK, cfg)
+    assert not rep["consistent"] and rep["reason"] == "CHECKPOINT_STATE_MISMATCH"
+    assert rep["mismatched_fields"] == ["realized"]
+    assert eng.risk.state.emergency_stop and _entries_blocked(eng, short_bars)
+
+
+def test_recovery_flags_unreadable_checkpoint(short_bars, tmp_path):
+    cfg, _ = _run_with_checkpoint(short_bars, tmp_path)
+    (tmp_path / "checkpoint.json").write_text("{torn")
+    eng, rep = PaperTrader.recover(HourlyProbe(), RISK, cfg)
+    assert not rep["consistent"] and rep["reason"] == "CHECKPOINT_UNREADABLE"
+    assert eng.risk.state.emergency_stop
+
+
+def test_inconsistent_recovery_stays_halted_after_a_second_restart(short_bars, tmp_path):
+    cfg, _ = _run_with_checkpoint(short_bars, tmp_path)
+    lines = (tmp_path / "bars.log").read_text().splitlines()
+    (tmp_path / "bars.log").write_text("\n".join(lines[:700]) + "\n")
+    PaperTrader.recover(HourlyProbe(), RISK, cfg)
+    eng2, _ = PaperTrader.recover(HourlyProbe(), RISK, cfg)      # the KILL is now in the journal
+    assert eng2.risk.state.emergency_stop
+
+
+# --- MNQ_MASTER_AUDIT_20261228 finding C-2: prop-firm templates must not reach the paper engine -------------
+
+@pytest.mark.parametrize("name", ["EVAL_50K_TEMPLATE", "EVAL_100K_TEMPLATE"])
+def test_paper_engine_refuses_prop_firm_templates(name, tmp_path):
+    with pytest.raises(PermissionError, match="prop-firm paper trading is blocked"):
+        PaperTrader(HourlyProbe(), PROFILES[name], PaperConfig(str(tmp_path)))
+    renamed = replace(PROFILES["PERSONAL_MICRO"], name="MY_PROP_EVAL")
+    with pytest.raises(PermissionError):
+        PaperTrader(HourlyProbe(), renamed, PaperConfig(str(tmp_path / "r")))
+
+
+def test_cli_paper_replay_only_accepts_non_prop_presets(capsys):
+    from nasdaq_trader.cli import main
+    from nasdaq_trader.risk.profiles import PAPER_PRESETS, is_prop_template
+    with pytest.raises(SystemExit) as e:
+        main(["paper-replay", "missing.txt", "--strategy", "X", "--run-dir", "d", "--profile", "EVAL_50K_TEMPLATE"])
+    assert e.value.code == 2 and "invalid choice" in capsys.readouterr().err
+    assert not any(is_prop_template(p) for p in PAPER_PRESETS)
+    assert all(is_prop_template(p) for p in PROFILES if p not in PAPER_PRESETS)

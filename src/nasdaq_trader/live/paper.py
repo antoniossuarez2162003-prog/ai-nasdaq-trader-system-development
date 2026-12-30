@@ -30,6 +30,8 @@ from ..execution.orders import ClosedTrade, Fill
 from ..execution.sim_broker import CostModel, FillModel, SimBroker
 from ..journal import Journal
 from ..risk.engine import RiskConfig, RiskEngine
+from ..risk.profiles import is_prop_template
+from ..risk.prop_compliance import PropFirmComplianceGate
 from ..security import assert_simulation_only
 
 
@@ -49,14 +51,20 @@ class PaperConfig:
 
 class PaperTrader:
     def __init__(self, strategy, risk_config: RiskConfig, cfg: PaperConfig, costs: CostModel | None = None,
-                 fills: FillModel | None = None, news: NewsEngine | None = None, _replaying: bool = False):
+                 fills: FillModel | None = None, news: NewsEngine | None = None,
+                 compliance_gate: PropFirmComplianceGate | None = None, _replaying: bool = False):
         assert_simulation_only()
+        if is_prop_template(risk_config.name):
+            raise PermissionError(
+                f"risk profile {risk_config.name!r} is a prop-firm template: prop-firm paper trading is blocked "
+                "until a verified, owner-approved AccountProfile with all firm rules enforced exists")
         self.strategy, self.cfg = strategy, cfg
         self.dir = Path(cfg.run_dir)
         self.dir.mkdir(parents=True, exist_ok=True)
         self.risk = RiskEngine(risk_config)
         self.broker = SimBroker(self.risk, costs=costs or CostModel(), fills=fills or FillModel())
         self.news = news or NewsEngine()
+        self.compliance_gate = compliance_gate
         self.journal = Journal(None if _replaying else self.dir / "journal.jsonl")
         self.bars: list[tuple] = []
         self._arr = np.empty((0, 5))          # OHLCV, grown geometrically: frame() is a cheap slice
@@ -159,6 +167,8 @@ class PaperTrader:
                 self.trades.append(ev)
                 self.realized += ev.net_pnl
                 self.risk.on_trade_closed(ev.net_pnl, t)
+                if self.compliance_gate is not None:
+                    self.compliance_gate.record_closed_trade(t, ev.net_pnl)
                 self._log("TRADE_CLOSED", {"auth": ev.authorization_id, "net_pnl": ev.net_pnl, "reason": ev.exit_reason}, ts=t)
             elif isinstance(ev, Fill):
                 self.expected_position += ev.side * ev.qty
@@ -207,6 +217,13 @@ class PaperTrader:
             elif self.broker.has_active():
                 rec["reasons"] = ["POSITION_OR_PENDING_ORDER"]
             else:
+                if self.compliance_gate is not None:
+                    compliance = self.compliance_gate.check_entry("MNQ", t)
+                    rec["session"] = compliance.session
+                    if not compliance.allowed:
+                        rec["reasons"] = list(compliance.reasons)
+                        self._log("DECISION", rec, ts=t)
+                        continue
                 dec = self.risk.authorize(s.to_intent(), t, reference_price=c, news_blackout=self.news.blackout(t),
                                           news_status=self.news.status())
                 rec["reasons"] = list(dec.reasons)
@@ -223,7 +240,9 @@ class PaperTrader:
         return {"bars": self.i + 1, "last_bar_time": str(self.last_bar_time), "realized": round(self.realized, 2),
                 "trades": len(self.trades), "net_position": self.broker.net_position(),
                 "emergency_stop": st.emergency_stop, "day_pnl": round(st.day_pnl, 2),
-                "consecutive_losses": st.consecutive_losses}
+                "consecutive_losses": st.consecutive_losses,
+                "prop_consistency": (self.compliance_gate.consistency_status()
+                                     if self.compliance_gate is not None else None)}
 
     def checkpoint(self) -> dict:
         snap = self.snapshot()
@@ -256,7 +275,20 @@ class PaperTrader:
         ok, msg = Journal.verify_records(records)
         if not ok:
             raise RuntimeError(f"JOURNAL_CHAIN_BROKEN: {msg}; refusing to resume")
+        killed = any(r["kind"] == "KILL" for r in records)
+        cp = d / "checkpoint.json"
+        saved, problem = None, None
+        if cp.exists():
+            try:
+                saved = json.loads(cp.read_text(encoding="utf-8"))
+                if not isinstance(saved, dict) or not isinstance(saved.get("bars"), int):
+                    raise ValueError("checkpoint has no integer 'bars'")
+            except (ValueError, json.JSONDecodeError):
+                saved, problem = None, "CHECKPOINT_UNREADABLE"
         eng = cls(strategy, risk_config, cfg, _replaying=True, **kw)
+        replayed_at_checkpoint = None
+        if saved is not None and saved["bars"] == 0:
+            replayed_at_checkpoint = cls._normalised(eng.snapshot())
         bl = d / "bars.log"
         if bl.exists():
             for line in bl.read_text(encoding="utf-8").splitlines():
@@ -264,17 +296,35 @@ class PaperTrader:
                 if len(parts) != 6:
                     continue  # torn final write from a crash: the bar was never processed
                 eng.on_bar(pd.Timestamp(parts[0]), *map(float, parts[1:]))
+                if saved is not None and replayed_at_checkpoint is None and eng.i + 1 == saved["bars"]:
+                    # state exactly as it was when the checkpoint was written (checkpoints are taken between bars)
+                    replayed_at_checkpoint = cls._normalised(eng.snapshot())
         eng._replaying = False
         eng.journal = Journal(jpath)
-        cp = d / "checkpoint.json"
-        report = {"replayed_bars": eng.i + 1, "checkpoint": None, "consistent": True}
-        if cp.exists():
-            saved = json.loads(cp.read_text(encoding="utf-8"))
-            report["checkpoint"] = saved
-            now = eng.snapshot()
-            if saved["bars"] <= now["bars"]:
-                report["consistent"] = saved["bars"] < now["bars"] or saved == now
-        if any(r["kind"] == "KILL" for r in records) and not eng.risk.state.emergency_stop:
+        report = {"replayed_bars": eng.i + 1, "checkpoint": saved, "checkpoint_verified": False,
+                  "consistent": problem is None, "reason": problem}
+        if saved is not None:
+            if replayed_at_checkpoint is None:
+                # the checkpoint covers more bars than the bar log can rebuild: logged bars were lost
+                report.update(consistent=False, reason="CHECKPOINT_AHEAD_OF_BAR_LOG")
+            else:
+                expected, got = dict(saved), dict(replayed_at_checkpoint)
+                if killed:  # a kill between bars is restored from the journal below, not by bar replay
+                    expected.pop("emergency_stop", None), got.pop("emergency_stop", None)
+                if expected == got:
+                    report["checkpoint_verified"] = True
+                else:
+                    diff = sorted(k for k in set(expected) | set(got) if expected.get(k) != got.get(k))
+                    report.update(consistent=False, reason="CHECKPOINT_STATE_MISMATCH", mismatched_fields=diff)
+        if killed and not eng.risk.state.emergency_stop:
             eng.risk.engage_emergency_stop("RESTORED_FROM_JOURNAL")
+        if not report["consistent"]:
+            # fail closed: the rebuilt state cannot be trusted, so no new entries until an operator resets
+            eng.kill(f"RECOVERY_INCONSISTENT:{report['reason']}", eng.last_bar_time)
         eng.journal.append("RECOVERED", report, ts=eng.last_bar_time)
         return eng, report
+
+    @staticmethod
+    def _normalised(snap: dict) -> dict:
+        """The snapshot as it reads back from checkpoint.json (JSON round trip)."""
+        return json.loads(json.dumps(snap, sort_keys=True))

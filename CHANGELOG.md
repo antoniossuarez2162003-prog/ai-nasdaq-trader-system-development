@@ -3,6 +3,26 @@
 All changes are in `unified_trader\`. The original research is unchanged (337 of 337 files verified against the
 SHA-256 manifest). Dates are UTC.
 
+## MNQ master audit (MNQ_MASTER_AUDIT_20261228) - 2026-12-28
+
+Report: `docs/audits/MNQ_MASTER_AUDIT_20261228.md`.
+
+### Fixed
+- **C-1** `PaperTrader.recover()` no longer reports a truncated bar log or a tampered checkpoint as consistent. It
+  verifies the replayed state at the checkpoint's bar (`checkpoint_verified`, `mismatched_fields`) and halts
+  fail-closed with a journaled `RECOVERY_INCONSISTENT:<reason>` kill. 5 regression tests.
+- **C-2** Prop-firm templates (`EVAL_*`, `*_TEMPLATE`, `*PROP*`) can no longer drive the paper engine; the CLI
+  `paper-replay --profile` accepts only `PERSONAL_MICRO` and `RESEARCH_1LOT`. 3 regression tests.
+
+### Added
+- `tools/usb_inventory.py`, `tools/mnq_data_audit.py` (read-only audits), `tools/yahoo_forward_capture.py`
+  (free exact-contract forward capture into `data/forward_mnq/`, admitted as UNVERIFIED_MNQ; 3 offline tests).
+- MNQH27 forward data 2026-12-22 -> 2026-12-28 (4,564 bars, UNVERIFIED_MNQ).
+
+### Results
+- Full suite 233 passed, 0 failed, 0 errors, 0 skipped. compileall clean. Originals 337 UNCHANGED.
+- No strategy, holdout, baseline or original dataset changed. No live trading authorization.
+
 ## Phase N — quantitative edge discovery — 2026-12-21
 
 ### Result
@@ -92,3 +112,96 @@ SHA-256 manifest). Dates are UTC.
   journal, and a legacy execution parity test.
 * `4ef215f`, `2a35de1` Data layer (strict loader, validation, ET sessions, session-anchored timeframes, rollover)
   and quantitative engines with causal, prefix-invariant tests.
+
+
+## Phase 1 requirements baseline - 2026-12-21
+
+* Recorded owner decisions: personal + prop-firm account environments; EUR 0 development budget; all supported sessions; MNQ primary with NQ/ES/MES as references; simulation/paper only.
+* Added `docs/PHASE_1_REQUIREMENTS_BASELINE_20261221.md` with account isolation, prop-rule verification, all-session coverage, zero-cost sourcing, data integrity, risk, acceptance criteria and change control.
+* Appended the approved scope reference to `docs/REQUIREMENTS.md`.
+* Documentation only: no strategy code, frozen results, datasets, holdout files or risk limits were changed. USB backup and SHA-256 verification recorded separately.
+
+### Backup and verification record
+* USB snapshot: E:\JARVIS_NASDAQ_PRESERVE\CLEAN_RECOVERY_PACKAGE\AI_NASDAQ_TRADER\PHASE_1_REQUIREMENTS_BASELINE_20261221.
+* The documentation snapshot was re-copied after the final baseline status update. The SHA-256 manifest compares every backed-up source file with its USB copy; final counts and manifest digest are recorded in the verification output for this milestone.
+
+
+## Phase O - data acquisition audit (2026-12-21)
+
+* Added docs/phase_o/PHASE_O_DATA_ACQUISITION_REPORT_20261221.md with local dataset inventory, SHA-256 fingerprints, NinjaTrader standard-path investigation, free-source comparison, format requirements and remaining blockers.
+* No qualifying multi-year free individual-contract 1-minute MNQ dataset was identified. Existing one-week MarketParquet sample is continuous ratio-adjusted and parser-only; Yahoo MNQ remains rejected; NQ proxy remains segregated.
+* No strategy code, raw datasets, frozen results, holdout files or risk controls changed. No purchase, paid trial, metered API usage or live order was initiated.
+* Phase O is open; further importer/roll work is deferred until a suitable source exists.
+
+
+### Phase O preservation record
+* USB snapshot: E:\JARVIS_NASDAQ_PRESERVE\CLEAN_RECOVERY_PACKAGE\AI_NASDAQ_TRADER\PHASE_O_DATA_AUDIT_20261221.
+* The initial 29-file documentation snapshot was SHA-256 verified with zero mismatches. It was later expanded to include the importer, tests and integrity report; see the final snapshot record below.
+
+
+### Phase O verification results
+* Full Windows pytest run completed: 184 tests, exit code 0, runtime 440.47 seconds.
+* Original-file integrity stage completed: 337 manifest entries, 0 changed, 0 missing; verdict UNCHANGED.
+
+
+### Phase O engineering increment - MNQ manifest importer
+* Added `src/nasdaq_trader/data/multicontract.py`: fail-closed individual-expiry importer with SHA-256, source/license, timestamp convention, interval, contract-code and MNQ validation gates.
+* Added `tests/test_multicontract.py` and `docs/phase_o/MNQ_CONTRACT_MANIFEST_TEMPLATE.csv`; tests use synthetic fixtures only.
+* Importer rejects proxy/adjusted/synthetic kinds, path escape, duplicate contract entries, hash mismatch and off-grid data. It preserves per-contract files and never auto-stitches or adjusts them.
+* No live or research dataset was imported; no strategy, raw data or holdout changed.
+
+
+### Phase O final importer verification
+* Focused multi-contract importer tests: 9 passed.
+* Full Windows suite: 193 tests completed, exit code 0, runtime 452.86 seconds.
+* Python compile check passed. Ruff was not installed, so lint was not run.
+* Original integrity re-run: 337/337 original files unchanged; 0 missing.
+
+
+### Final Phase O USB snapshot
+* Final snapshot includes docs, README, CHANGELOG, the manifest importer, its tests and original-integrity report.
+* 33 files verified against source SHA-256 values; zero mismatches. The final SHA256_MANIFEST.csv is stored in the USB snapshot directory.
+
+
+## Phase O follow-through — forward MNQ intake readiness (2026-12-22)
+
+* Created `docs/phase_o/FORWARD_DATA_INTAKE.md` and the forward MNQ drop/raw/quarantine/manifests folder structure.
+* The intake contract requires exact individual MNQ 1-minute Last bars, lawful no-cost access, UTC end-of-bar timestamps, SHA-256 provenance and fail-closed validation via `data/multicontract.py`.
+* No qualifying feed is currently connected; the project remains flat. No strategy, dataset, holdout or risk setting was changed.
+
+
+* Updated `docs/PROJECT_PLAN.md` with Phase N, Phase O, the forward-intake follow-through and the Phase P data-source gate. Phase P is explicitly blocked until a lawful, no-cost, exact-contract MNQ feed exists.
+
+
+## Phase 1 account and session validation increment (2026-12-22)
+
+* Added dedicated account-profile isolation and fail-closed tests; hardened JSON owner-approval parsing so non-boolean values cannot be coerced into approval.
+* Added all-session performance breakdown by trade-entry session, including zero-trade sessions and explicit OFF-window rows, and integrated it into the HTML dashboard.
+* Added `docs/PHASE_1_ACCOUNT_SESSION_VALIDATION_20261222.md` with validation scope and limitations.
+* No strategy, risk thresholds, datasets, holdout files, broker connections or live-trading permissions were changed. Prop-firm rule-value enforcement and a qualifying exact-MNQ data feed remain blockers.
+
+
+## Prop-firm rule model hardening (2026-12-23)
+
+* Added an immutable structured prop-firm rule set with explicit loss/drawdown, trailing behavior, position/trade limits, permitted instruments/sessions, news, consistency, evaluation fee/conditions, payout conditions, source and effective date.
+* Verified prop profiles now require complete structured rule values and check their risk configuration against those limits. No firm-specific rules were fabricated or approved.
+* Prop-firm paper operation remains fail-closed because consistency, session, evaluation and payout controls are not yet enforced end-to-end. Personal paper profiles remain separate. Research/simulation only.
+
+
+## Full validation and USB preservation (2026-12-23)
+
+* Full Windows suite: 210/210 passed; Python compile check passed; original-file integrity 337/337 unchanged.
+* USB snapshot `PHASE_1_PROP_RULE_MODEL_20261223`: 486 files SHA-256 verified with zero mismatches. Manifest SHA-256 `3374F56D1E0A40C8518ECCEF2CA2C69234DD7A2C0505C756F0FC9FCB6BCCA612`.
+
+
+* Follow-up hardening: prop rule schema now rejects non-finite numeric values, bool-as-number coercion, non-boolean trailing flags, non-positive integer limits and unknown session labels. Final suite after this change: 212/212 passed; compile and original-integrity checks passed.
+
+## 2026-12-26 — Prop-firm compliance gate increment
+- Added deterministic MNQ instrument and DST-aware allowed-session checks ahead of paper RiskEngine authorization.
+- Added CME trading-date realized-P&L accounting and best-day consistency reporting to paper snapshots.
+- Added unit and paper-path integration tests. Prop-firm paper remains blocked until evaluation, payout, consistency and all other applicable rules are enforced end-to-end.
+- No firm-specific rules, broker routing, live orders, paid services or market-data purchases were introduced.
+
+- Final validation: 221/221 tests passed; compileall passed; all 337 original manifest files remain unchanged. Ruff was unavailable in the environment.
+
+- USB preservation snapshot created at `PHASE_1_PROP_COMPLIANCE_GATE_20261226`; 489 project files were SHA-256 compared with no missing files or mismatches before the final documentation refresh.

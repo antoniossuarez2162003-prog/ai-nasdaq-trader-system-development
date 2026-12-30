@@ -5,13 +5,7 @@ work/legacy_tests/<name>/ and run there with bytecode writing and the pytest
 cache disabled. Before running, every copied .py file is screened for imports
 that could reach a network or a broker; a hit aborts that suite.
 """
-import ast
-import json
-import os
-import shutil
-import subprocess
-import sys
-import time
+import ast, json, os, shutil, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROOT = os.path.dirname(HERE)
@@ -51,10 +45,9 @@ def screen(dst):
                 continue
             p = os.path.join(dp, f)
             try:
-                with open(p, encoding="utf-8", errors="replace") as fh:
-                    tree = ast.parse(fh.read())
+                tree = ast.parse(open(p, encoding="utf-8", errors="replace").read())
             except SyntaxError as e:
-                hits.append((os.path.relpath(p, dst), f"SYNTAX_ERROR {e.lineno}"))
+                hits.append((os.path.relpath(p, dst), "SYNTAX_ERROR %s" % e.lineno))
                 continue
             for n in ast.walk(tree):
                 mods = []
@@ -79,17 +72,13 @@ def main():
         dst = os.path.join(WORK, name)
         rec = {"suite": name, "source": rel, "command": "python " + " ".join(cmd)}
         if not os.path.isdir(src):
-            rec["status"] = "SOURCE_MISSING"
-            summary.append(rec)
-            continue
+            rec["status"] = "SOURCE_MISSING"; summary.append(rec); continue
         copy_suite(src, dst, mode)
         hits = screen(dst)
         risky = [h for h in hits if not h[1].startswith("SYNTAX_ERROR")]
         rec["screen_hits"] = hits
         if risky:
-            rec["status"] = "SKIPPED_RISKY_IMPORTS"
-            summary.append(rec)
-            continue
+            rec["status"] = "SKIPPED_RISKY_IMPORTS"; summary.append(rec); continue
         t0 = time.time()
         try:
             r = subprocess.run([sys.executable] + cmd, cwd=dst, env=env, capture_output=True,
@@ -100,9 +89,9 @@ def main():
             rec["exit_code"] = "TIMEOUT"
             log = str(e)
         rec["seconds"] = round(time.time() - t0, 1)
-        with open(os.path.join(OUT, f"legacy_{name}.log"), "w", encoding="utf-8") as fh:
+        with open(os.path.join(OUT, "legacy_%s.log" % name), "w", encoding="utf-8") as fh:
             fh.write(log)
-        tail = [ln for ln in log.splitlines() if ln.strip()][-6:]
+        tail = [l for l in log.splitlines() if l.strip()][-6:]
         rec["tail"] = tail
         rec["status"] = "RAN"
         summary.append(rec)

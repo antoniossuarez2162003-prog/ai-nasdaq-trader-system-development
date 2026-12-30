@@ -132,3 +132,8 @@ are redacted before writing (`security.py`).
 | holdout_dryrun_on_VAL.json | holdout code path on VAL (code check) |
 | HOLDOUT_EVALUATED.lock, holdout_results.json/.csv, trades_HOLDOUT_*.csv | the single holdout evaluation |
 | strategy_funnel_dev.json, ml_scoring.json, lookahead_cost_impact.json | diagnostics |
+
+
+## 12. Phase O individual-contract manifest intake
+
+`data/multicontract.py` provides a fail-closed CSV-manifest loader for individual MNQ expiry files. The manifest schema is documented by `docs/phase_o/MNQ_CONTRACT_MANIFEST_TEMPLATE.csv`. Required metadata: contract code, project-relative file path, classification (EXACT_MNQ or UNVERIFIED_MNQ), data_type=LAST, source, license/access basis, timestamp convention, interval, retrieval timestamp and expected SHA-256. The current adapter accepts only 1-minute NinjaTrader end-of-bar UTC files. It validates file hashes and MNQ OHLCV/tick-grid constraints and returns one dataset per expiry. It never concatenates, rolls, back-adjusts, repairs or fills data. UNVERIFIED_MNQ remains explicitly exploratory. NQ proxy, adjusted continuous and synthetic sources are rejected by this importer.

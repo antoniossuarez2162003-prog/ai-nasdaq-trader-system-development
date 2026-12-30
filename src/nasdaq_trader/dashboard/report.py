@@ -11,6 +11,8 @@ import math
 import numpy as np
 import pandas as pd
 
+from ..stats.metrics import session_breakdown
+
 CSS = """
 .viz-root{color-scheme:light;--surface-1:#fff;--surface-2:#f6f6f4;--text-primary:#191919;--text-secondary:#666;
 --grid:#e4e4e0;--series-1:#257de0;--neg:#c0392b;--pos:#1e7d32;font:14px/1.45 system-ui,sans-serif;
@@ -123,6 +125,10 @@ def render(title: str, metrics: dict, trades: pd.DataFrame, equity: pd.Series | 
         parts.append("<h2>Hypotheses (each one counted in multiple-testing correction)</h2>")
         parts.append(table(research_table, left=("strategy", "blocked"), color_cols=("net_pnl", "stress_net", "exp_r")))
     if len(trades):
+        if {"entry_time", "net_pnl", "r_multiple"}.issubset(trades.columns):
+            parts.append("<h2>Performance by entry session (ET)</h2>")
+            parts.append(table(session_breakdown(trades).reset_index(), left=("session",),
+                               color_cols=("net_pnl", "expectancy_r")))
         cols = [c for c in ("entry_time", "strategy", "strategy_version", "direction", "contracts", "entry_price", "stop_price",
                             "target_price", "exit_time", "exit_price", "exit_reason", "net_pnl", "r_multiple",
                             "authorization_id") if c in trades.columns]

@@ -28,3 +28,13 @@ PROFILES: dict[str, RiskConfig] = {
         daily_loss_limit_usd=2_000.0, weekly_loss_limit_usd=3_000.0, max_drawdown_usd=3_000.0,
         trailing_drawdown=True, max_consecutive_losses=4, max_trades_per_day=6),
 }
+
+# Presets that may drive the paper engine directly (CLI paper-replay). Prop-firm evaluation templates are
+# NOT among them: prop-firm paper trading stays blocked until a verified, owner-approved AccountProfile
+# with every firm rule enforced end-to-end exists (see risk/accounts.py, assert_paper_ready).
+PAPER_PRESETS = frozenset({"PERSONAL_MICRO", "RESEARCH_1LOT"})
+
+
+def is_prop_template(risk_name: str) -> bool:
+    name = (risk_name or "").upper()
+    return name.startswith("EVAL_") or name.endswith("_TEMPLATE") or "PROP" in name

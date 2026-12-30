@@ -52,3 +52,8 @@ Status shows what tests or recorded runs demonstrate:
 * **SMT divergence:** no ES or YM data.
 * **News blackouts in research:** no offline economic calendar.
 * **Demonstrated edge:** none of the hypotheses passed. This is the finding, not a defect of the system.
+
+
+## Owner-approved scope baseline — 2026-12-21
+
+The binding account, budget, session, instrument, data-integrity and simulation-only decisions are recorded in [`PHASE_1_REQUIREMENTS_BASELINE_20261221.md`](PHASE_1_REQUIREMENTS_BASELINE_20261221.md). In summary: both personal and prop-firm environments; EUR 0 incremental development spend; all supported sessions; MNQ primary with NQ/ES/MES as references; research and simulation/paper only. The baseline distinguishes all-session research coverage from each strategy's existing eligibility windows. Account-rule isolation, unknown-rule fail-closed behavior, data provenance and holdout protection are mandatory. Code-level enforcement and tests remain implementation work and are not marked complete by this documentation update.

@@ -4,6 +4,23 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 runtime/
-reports/tmp/
+/reports/tmp/
 *.secret
 .env
+
+# Never commit market data, raw captures or local machine outputs (licensing and privacy)
+/data/
+/OOS_DATA/
+/work/
+/audit/
+/reports/real/
+/reports/master_audit/
+/reports/baseline/
+/reports/phase_n/trades_*.csv
+/reports/phase_n/sensitivity_closed_bars/trades_*.csv
+*.b64
+*.log
+*.parquet
+*.zip
+*.db
+.env.*

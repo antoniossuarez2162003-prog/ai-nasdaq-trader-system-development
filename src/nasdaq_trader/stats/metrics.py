@@ -11,7 +11,7 @@ import math
 import numpy as np
 import pandas as pd
 
-from ..data.sessions import trading_date
+from ..data.sessions import SESSION_WINDOWS, session_labels, trading_date
 
 TRADING_DAYS = 252
 
@@ -111,3 +111,36 @@ def breakdown(trades: pd.DataFrame, by: str | pd.Series) -> pd.DataFrame:
     g = trades.groupby(by)
     return pd.DataFrame({"trades": g.size(), "net_pnl": g["net_pnl"].sum(), "win_rate": g["net_pnl"].apply(lambda x: (x > 0).mean()),
                          "expectancy_r": g["r_multiple"].mean()})
+
+
+def session_breakdown(trades: pd.DataFrame) -> pd.DataFrame:
+    """Closed-trade performance by the ET session in which each trade entered.
+
+    All defined Globex session buckets are returned, including zero-trade
+    sessions. OFF is included only when at least one entry is outside the
+    configured session windows; it is never silently folded into another
+    session. Entry timestamps must be timezone-aware.
+    """
+    columns = ["trades", "net_pnl", "win_rate", "expectancy_r"]
+    sessions = list(SESSION_WINDOWS)
+    if trades.empty:
+        return pd.DataFrame(
+            {"trades": pd.Series(0, index=sessions, dtype="int64"),
+             "net_pnl": 0.0, "win_rate": 0.0, "expectancy_r": 0.0},
+            columns=columns,
+        ).rename_axis("session")
+    if "entry_time" not in trades or "net_pnl" not in trades or "r_multiple" not in trades:
+        raise ValueError("session_breakdown requires entry_time, net_pnl and r_multiple columns")
+    entry_times = pd.DatetimeIndex(pd.to_datetime(trades["entry_time"]))
+    labels = pd.Series(session_labels(entry_times), index=trades.index, name="session")
+    grouped = trades.groupby(labels, sort=False)
+    result = pd.DataFrame({
+        "trades": grouped.size(),
+        "net_pnl": grouped["net_pnl"].sum(),
+        "win_rate": grouped["net_pnl"].apply(lambda values: (values > 0).mean()),
+        "expectancy_r": grouped["r_multiple"].mean(),
+    })
+    order = sessions + (["OFF"] if "OFF" in result.index else [])
+    result = result.reindex(order)
+    result["trades"] = result["trades"].fillna(0).astype("int64")
+    return result.fillna(0.0).rename_axis("session")

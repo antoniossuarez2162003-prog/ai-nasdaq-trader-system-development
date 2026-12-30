@@ -105,3 +105,10 @@ def test_funding_parse_and_order():
     p["rates"].reverse()
     with pytest.raises(DataError):
         parse_funding(p)
+
+
+def test_same_second_captures_get_distinct_folders(tmp_path):
+    body = json.dumps({"result": "success", "instruments": []}).encode()
+    c = PublicClient(transport=lambda u, t: (200, body), min_interval_s=0)
+    runs = [capture_endpoint(c, "/derivatives/api/v3/instruments", None, tmp_path, "instruments") for _ in range(3)]
+    assert len({r.name for r in runs}) == 3 and all(load_endpoint(r) for r in runs)

@@ -23,9 +23,15 @@ class CaptureError(RuntimeError):
 
 def _new_run_dir(out_dir: Path, name: str) -> Path:
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    run = Path(out_dir) / f"{name}_{stamp}"
-    run.mkdir(parents=True, exist_ok=False)  # refuses to reuse an existing folder
-    return run
+    Path(out_dir).mkdir(parents=True, exist_ok=True)
+    for k in range(1, 1000):
+        run = Path(out_dir) / (f"{name}_{stamp}" if k == 1 else f"{name}_{stamp}_{k}")
+        try:
+            run.mkdir(exist_ok=False)  # never reuses an existing folder
+            return run
+        except FileExistsError:
+            continue
+    raise CaptureError(f"could not create a new run folder for {name} in {out_dir}")
 
 
 def _write_new(path: Path, data: bytes) -> None:

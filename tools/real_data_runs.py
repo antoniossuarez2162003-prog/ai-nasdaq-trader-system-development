@@ -32,7 +32,7 @@ import pandas as pd  # noqa: E402
 
 from nasdaq_trader.backtest.engine import run_backtest  # noqa: E402
 from nasdaq_trader.contracts import MNQ  # noqa: E402
-from nasdaq_trader.data.loader import load_ninjatrader, restore_tick_precision  # noqa: E402
+from nasdaq_trader.data.loader import load_ninjatrader, portable_path, restore_tick_precision  # noqa: E402
 from nasdaq_trader.data.registry import DATASETS, split  # noqa: E402
 from nasdaq_trader.data.validation import validate  # noqa: E402
 from nasdaq_trader.execution.sim_broker import CostModel, FillModel  # noqa: E402
@@ -310,12 +310,12 @@ def _suite(split_name, dataset, label, warmup_days=21):
                         "monte_carlo": ev["mc"], "blocked": base.blocked}
         if len(base.trades):
             base.trades.assign(dataset_sha256=prov.sha256).to_csv(OUT / f"trades_{label}_{name}.csv", index=False)
-    dump(f"research_{label}.json", {"dataset": dataset, "sha256": prov.sha256, "window": [str(a), str(b)], "detail": detail})
+    dump(f"research_{label}.json", {"dataset": portable_path(dataset), "sha256": prov.sha256, "window": [str(a), str(b)], "detail": detail})
     trades = pd.concat([ev["base"].trades for ev in res["evals"].values() if len(ev["base"].trades)], ignore_index=True)
     m = compute_metrics(trades) if len(trades) else {"trades": 0}
     (OUT / f"dashboard_{label}.html").write_text(render(
         f"Research {label}: all hypotheses (pooled trades shown; not a portfolio)", m, trades, None,
-        {"dataset": dataset, "sha256": prov.sha256, "kind": prov.kind, "window": f"{a} → {b}"}, research_table=t), encoding="utf-8")
+        {"dataset": portable_path(dataset), "sha256": prov.sha256, "kind": prov.kind, "window": f"{a} → {b}"}, research_table=t), encoding="utf-8")
     return res
 
 

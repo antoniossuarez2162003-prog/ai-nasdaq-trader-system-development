@@ -110,7 +110,8 @@ def main(argv=None) -> int:
         m = compute_metrics(res.trades, window=(start, end))
         res.trades.to_csv(out / "trades.csv", index=False)
         (out / "metrics.json").write_text(json.dumps(m, indent=1, default=str))
-        provd = {"dataset": prov.path, "sha256": prov.sha256, "kind": prov.kind, "window": f"{start} → {end}", "config": res.config}
+        from .data.loader import portable_path
+        provd = {"dataset": portable_path(prov.path), "sha256": prov.sha256, "kind": prov.kind, "window": f"{start} → {end}", "config": res.config}
         (out / "dashboard.html").write_text(render(f"Backtest {a.strategy}", m, res.trades, res.equity, provd, res.decisions), encoding="utf-8")
         print(json.dumps({k: m[k] for k in ("trades", "net_pnl", "profit_factor", "win_rate", "max_drawdown_usd")}, default=str))
         return 0

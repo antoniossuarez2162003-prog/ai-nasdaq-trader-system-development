@@ -2,7 +2,7 @@
 
 Never writes to the scanned tree.  Outputs go to reports/master_audit/ (or --out).
 
-  python tools/usb_inventory.py E:\\ --out reports/master_audit/usb
+  python tools/usb_inventory.py <USB_ROOT> --out reports/master_audit/usb
 
 Produces:
   files.csv            every file: relpath, size, mtime_utc, ext

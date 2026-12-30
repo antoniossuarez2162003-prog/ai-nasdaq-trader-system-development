@@ -17,7 +17,7 @@ Machine-readable evidence is in `reports/master_audit/` (USB and project invento
     - continuous or ratio-adjusted;
     - synthetic;
     - inside the consumed holdout.
-- **The USB.** The data USB is **`E:`** (exFAT, 117 GB). It holds about 18 GB of JARVIS/NASDAQ backups, but **only 6 unique market-data files**. There is no multi-year archive.
+- **The USB.** The data USB is mounted at **`<USB_ROOT>`** (exFAT, 117 GB). It holds about 18 GB of JARVIS/NASDAQ backups, but **only 6 unique market-data files**. There is no multi-year archive.
   - All 3 backup SHA-256 manifests on the USB verify: **479/479 entries, 0 mismatches, 0 missing**.
   - The USB was **missing** several important project data files (section 3.3).
 - **Sufficiency.** The data are enough for data-quality work and for *rejecting* hypotheses, which Phase N did. They are **not** enough for walk-forward or for a new out-of-sample test.
@@ -44,28 +44,28 @@ Machine-readable evidence is in `reports/master_audit/` (USB and project invento
 
 | Item | Value |
 |---|---|
-| Project root (originals, read-only) | `C:\Users\anton\AI_NASDAQ_TRADER_RECOVERED_20261219` |
+| Project root (originals, read-only) | `<PROJECT_ROOT>` (on the owner's Windows PC) |
 | Working implementation | `...\unified_trader` (Python 3.13 `.venv`, pandas 3.x) |
 | Original-file integrity | `tools\real_data_runs.py integrity` → `reports\real\original_integrity.json`: **files_in_manifest 337, verdict UNCHANGED** (2026-12-28) |
 | Locked holdout | `registry.QUARANTINE_WINDOWS` FINAL_HOLDOUT_2026 `2026-11-22 00:00Z → 2026-12-18 00:00Z` (consumed once, v2.0). Yahoo was read to 12-21, so research must treat **< 2026-12-22** after 11-21 as consumed. `guard(frame,"RESEARCH")` raises on quarantined bars. |
 | Clean forward period | starts **2026-12-22 00:00 UTC** |
 | Other workers' changes since my last sync | Phase O (12-21, multicontract importer and forward intake) and Phase 1 (12-26, prop-compliance gate). Audited in place on Windows. The container mirror (commit c700425) is stale and was not used for results. |
-| Drives | `C:` fixed. `D:` removable exFAT 58.6 GB, empty except System Volume Information. **`E:` removable exFAT 117 GB, about 18 GB used: the data USB.** The USB manifests record `D:\...` paths, so the drive letter has changed since they were written. |
+| Drives | The system drive; a second removable drive (58.6 GB, empty); **the data USB at `<USB_ROOT>` (exFAT 117 GB, about 18 GB used).** The USB's own manifests record a different drive letter, so the letter has changed since they were written. |
 
-## 3. USB inventory (`E:`)
+## 3. USB inventory (`<USB_ROOT>`)
 
 ### 3.1 Top-level contents (PowerShell counts, all files)
 
 | Folder | Files | Size |
 |---|---:|---:|
-| `E:\JARVIS_NASDAQ_PRESERVE\JARVIS_BACKUPS` | 57,566 | 800.5 MB |
-| `E:\JARVIS_NASDAQ_PRESERVE\JARVIS_BRAIN_BACKUP` | 33 | — |
-| `E:\JARVIS_NASDAQ_PRESERVE\JARVIS_MASTER_BACKUP_20261128_164021` | 271 | 27.7 MB |
-| `E:\JARVIS_NASDAQ_PRESERVE\ALL_PROJECTS_BACKUP_20261128_164616` | 16,608 | 3,741.9 MB |
-| `E:\JARVIS_NASDAQ_PRESERVE\JARVIS_AUTOBACKUP` | 459 | 20 MB |
-| `E:\JARVIS_NASDAQ_PRESERVE\JARVIS_FULL_RECOVERY_BACKUP_20261203_154622` | 775 | 11.3 MB |
-| `E:\JARVIS_NASDAQ_PRESERVE\CLEAN_RECOVERY_PACKAGE` | 17,085 | 392.2 MB |
-| `E:\JARVIS_BACKUPS\JARVIS_V2_V3_2_AUDIT_20261208_1953` | 406 | 1.9 MB |
+| `<USB_ROOT>\JARVIS_NASDAQ_PRESERVE\JARVIS_BACKUPS` | 57,566 | 800.5 MB |
+| `<USB_ROOT>\JARVIS_NASDAQ_PRESERVE\JARVIS_BRAIN_BACKUP` | 33 | — |
+| `<USB_ROOT>\JARVIS_NASDAQ_PRESERVE\JARVIS_MASTER_BACKUP_20261128_164021` | 271 | 27.7 MB |
+| `<USB_ROOT>\JARVIS_NASDAQ_PRESERVE\ALL_PROJECTS_BACKUP_20261128_164616` | 16,608 | 3,741.9 MB |
+| `<USB_ROOT>\JARVIS_NASDAQ_PRESERVE\JARVIS_AUTOBACKUP` | 459 | 20 MB |
+| `<USB_ROOT>\JARVIS_NASDAQ_PRESERVE\JARVIS_FULL_RECOVERY_BACKUP_20261203_154622` | 775 | 11.3 MB |
+| `<USB_ROOT>\JARVIS_NASDAQ_PRESERVE\CLEAN_RECOVERY_PACKAGE` | 17,085 | 392.2 MB |
+| `<USB_ROOT>\JARVIS_BACKUPS\JARVIS_V2_V3_2_AUDIT_20261208_1953` | 406 | 1.9 MB |
 
 The `tools/usb_inventory.py` walk skipped virtual-environment, `.git`, `node_modules` and `__pycache__` trees. It counted **44,524 files, 4,412,396,135 bytes, 0 read errors**. Outputs are in `reports/master_audit/usb/`.
 
@@ -88,7 +88,7 @@ The USB copies hash-match the project copies.
 
 ### 3.3 Backup verification and gaps
 
-The three `*_NASDAQ_SHA256.json` manifests were re-hashed against `E:`, remapping only the `D:` drive letter to `E:` (`reports/master_audit/usb/manifest_verification.json`):
+The three `*_NASDAQ_SHA256.json` manifests were re-hashed against `<USB_ROOT>`, remapping only the old drive letter to the current one (`reports/master_audit/usb/manifest_verification.json`):
 
 | Manifest | Entries | Verified | Mismatch | Missing |
 |---|---:|---:|---:|---:|
@@ -96,7 +96,7 @@ The three `*_NASDAQ_SHA256.json` manifests were re-hashed against `E:`, remappin
 | ALL_PROJECTS_BACKUP_20261128_164616 | 235 | 235 | 0 | 0 |
 | JARVIS_FULL_RECOVERY_BACKUP_20261203_154622 | 9 | 9 | 0 | 0 |
 
-Phase O and Phase 1 snapshots under `E:\JARVIS_NASDAQ_PRESERVE\CLEAN_RECOVERY_PACKAGE\AI_NASDAQ_TRADER\` exist (33 and 489 files). Their own reports state 0 mismatches.
+Phase O and Phase 1 snapshots under `<USB_ROOT>\JARVIS_NASDAQ_PRESERVE\CLEAN_RECOVERY_PACKAGE\AI_NASDAQ_TRADER\` exist (33 and 489 files). Their own reports state 0 mismatches.
 
 **Backup gap: these project files were not on the USB** before this audit. They are now copied in section 15.
 
@@ -378,11 +378,11 @@ The single one-sample pass (H02 on 2025) did not survive multiple-testing correc
 
 | Capability | Actual state (evidence) | Status |
 |---|---|---|
-| Coordinate Claude implementation | `claude_launch_enabled = false`, `auto_dispatch = false` (`C:\JARVIS_WORKSPACE\JARVIS_V2\config\settings.toml`). No dispatch happens. | **Not active (by owner setting)** |
-| ChatGPT reviews | No ChatGPT integration found. The configured reviewer is local `llama3.2:3b`, which is unreliable (malformed verdicts and timeouts, `Downloads\INTEGRATION_FAILURES_AND_FIXES.md`). `sv_reviews`: 26 BLOCKED, 10 FAIL, 5 PASS. | **FAIL** |
+| Coordinate Claude implementation | `claude_launch_enabled = false`, `auto_dispatch = false` (`<JARVIS_ROOT>\config\settings.toml`). No dispatch happens. | **Not active (by owner setting)** |
+| ChatGPT reviews | No ChatGPT integration found. The configured reviewer is local `llama3.2:3b`, which is unreliable (malformed verdicts and timeouts, `<USER_DOWNLOADS>\INTEGRATION_FAILURES_AND_FIXES.md`). `sv_reviews`: 26 BLOCKED, 10 FAIL, 5 PASS. | **FAIL** |
 | Run tests | Prior JARVIS suite runs are recorded (218 passed, 2 skipped on 12-15, in its own report). JARVIS does not run this trader's tests. | Not integrated |
 | Assignment tracking | `jarvis.db` (opened read-only): `tasks` 0 rows. `sv_assignments` 40 (23 cancelled, 8 passed, 3 queued, 2 failed, 2 quarantined, 2 repairing). **0 tasks mention NASDAQ or MNQ.** | **Not tracking this project** |
-| Audit reports and handoffs | `audit_log` has 8,191 rows; handoffs are markdown reports in `Downloads\` and `C:\JARVIS_DEV\`, written by agent sessions. | Partial (manual) |
+| Audit reports and handoffs | `audit_log` has 8,191 rows; handoffs are markdown reports in `<USER_DOWNLOADS>\` and `<JARVIS_DEV_ROOT>\`, written by agent sessions. | Partial (manual) |
 | Command Centre status | Dashboard shows live read data behind a token (12-15 report: readiness index 40/100 "LIMITED"). It does not show this trader's status. Any "autonomous" state shown is **simulated or off**. | Observe-only |
 | Supervisor | Scheduled task "JARVIS V2 Supervisor" last ran 2026-12-28 00:00, **result 0x8007042B** (failed). Last integration-supervisor run 12-16 19:39Z → 12-18 14:18Z, ended `lease_lost`, `dispatch_enabled 0`. | **FAIL** |
 | Escalation and approval | Emergency stop present, not engaged (set by owner 12-09). `approval_requests` 0. Approval and gate code is preserved. | Controls intact |
@@ -432,7 +432,7 @@ No original dataset, holdout file, frozen baseline or JARVIS file was modified.
 
 ## 15. Backup verification and hashes
 
-Destination: `E:\JARVIS_NASDAQ_PRESERVE\MNQ_MASTER_AUDIT_20261228\`.
+Destination: `<USB_ROOT>\JARVIS_NASDAQ_PRESERVE\MNQ_MASTER_AUDIT_20261228\`.
 
 Contents:
 - the changed source, test and tool files;
@@ -450,7 +450,7 @@ The SHA-256 manifest written there is `SHA256SUMS.txt`. Each file was re-hashed 
 2. **No strategy candidate.** New research must be pre-registered and frozen.
 3. **Forward data is single-source and unverified.** It needs a corroborating free source and capture at least every 5 days.
 4. **Prop-firm path.** C-3 news-policy gap; C-4 consistency not enforced; the firm's current rules are not verified or owner-approved.
-5. **JARVIS.** Supervisor failing (0x8007042B), reviewer unreliable, no project assignment. Owner decisions are pending in `Downloads\JARVIS_OWNER_ACTIONS_REQUIRED.md`.
+5. **JARVIS.** Supervisor failing (0x8007042B), reviewer unreliable, no project assignment. Owner decisions are pending in `<USER_DOWNLOADS>\JARVIS_OWNER_ACTIONS_REQUIRED.md`.
 
 ## 17. Next assignments, in priority order
 

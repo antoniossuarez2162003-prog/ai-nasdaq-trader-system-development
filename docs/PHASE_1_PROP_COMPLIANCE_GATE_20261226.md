@@ -48,5 +48,5 @@ Implemented the first deterministic compliance layer for simulation research. Th
 4. Only then reconsider removing the PROP_FIRM paper-run block, after owner selects a firm and its current official rules are verified.
 ## Preservation
 
-- Verified USB snapshot: `E:\JARVIS_NASDAQ_PRESERVE\CLEAN_RECOVERY_PACKAGE\AI_NASDAQ_TRADER\PHASE_1_PROP_COMPLIANCE_GATE_20261226`
+- Verified USB snapshot: `<USB_ROOT>\JARVIS_NASDAQ_PRESERVE\CLEAN_RECOVERY_PACKAGE\AI_NASDAQ_TRADER\PHASE_1_PROP_COMPLIANCE_GATE_20261226`
 - Final snapshot verification after documentation refresh: 489 source files, 489 destination files, 0 missing, 0 extra, 0 SHA-256 mismatches; robocopy exit code 3 (successful copy/update status).

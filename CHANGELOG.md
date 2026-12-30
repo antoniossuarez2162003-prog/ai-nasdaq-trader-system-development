@@ -3,6 +3,17 @@
 All changes are in `unified_trader\`. The original research is unchanged (337 of 337 files verified against the
 SHA-256 manifest). Dates are UTC.
 
+## Public-repository privacy cleanup - 2026-12-30
+
+- Replaced the Windows user name and machine-specific paths with placeholders (`<PROJECT_ROOT>`, `<USER_HOME>`,
+  `<USB_ROOT>`, `<JARVIS_ROOT>`, `<JARVIS_DEV_ROOT>`, `<USER_DOWNLOADS>`) in the audit report, the Phase O and
+  Phase 1 docs, this changelog, `tools/usb_inventory.py` and the two Phase N `replication_results.json` files.
+  Only the `dataset` path strings changed in the JSON files; every number is unchanged.
+- Added `data.loader.portable_path()`. `tools/phase_n_runs.py`, `tools/real_data_runs.py` and `cli backtest` now
+  write `<PROJECT_ROOT>/...` instead of absolute paths, so future runs cannot reintroduce them. 1 regression test.
+- Git history was not rewritten; earlier commits still contain the old paths (no credentials were found).
+- Tests: 234 passed, 0 failed, 0 errors, 0 skipped.
+
 ## MNQ master audit (MNQ_MASTER_AUDIT_20261228) - 2026-12-28
 
 Report: `docs/audits/MNQ_MASTER_AUDIT_20261228.md`.
@@ -122,7 +133,7 @@ Report: `docs/audits/MNQ_MASTER_AUDIT_20261228.md`.
 * Documentation only: no strategy code, frozen results, datasets, holdout files or risk limits were changed. USB backup and SHA-256 verification recorded separately.
 
 ### Backup and verification record
-* USB snapshot: E:\JARVIS_NASDAQ_PRESERVE\CLEAN_RECOVERY_PACKAGE\AI_NASDAQ_TRADER\PHASE_1_REQUIREMENTS_BASELINE_20261221.
+* USB snapshot: <USB_ROOT>\JARVIS_NASDAQ_PRESERVE\CLEAN_RECOVERY_PACKAGE\AI_NASDAQ_TRADER\PHASE_1_REQUIREMENTS_BASELINE_20261221.
 * The documentation snapshot was re-copied after the final baseline status update. The SHA-256 manifest compares every backed-up source file with its USB copy; final counts and manifest digest are recorded in the verification output for this milestone.
 
 
@@ -135,7 +146,7 @@ Report: `docs/audits/MNQ_MASTER_AUDIT_20261228.md`.
 
 
 ### Phase O preservation record
-* USB snapshot: E:\JARVIS_NASDAQ_PRESERVE\CLEAN_RECOVERY_PACKAGE\AI_NASDAQ_TRADER\PHASE_O_DATA_AUDIT_20261221.
+* USB snapshot: <USB_ROOT>\JARVIS_NASDAQ_PRESERVE\CLEAN_RECOVERY_PACKAGE\AI_NASDAQ_TRADER\PHASE_O_DATA_AUDIT_20261221.
 * The initial 29-file documentation snapshot was SHA-256 verified with zero mismatches. It was later expanded to include the importer, tests and integrity report; see the final snapshot record below.
 
 

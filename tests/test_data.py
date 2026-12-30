@@ -236,3 +236,19 @@ def test_restore_tick_precision_recovers_one_decimal_rounding():
     bad.loc[0, "close"] = 25625.13                # genuinely off grid: must not be "repaired"
     with pytest.raises(ValueError):
         restore_tick_precision(bad)
+
+
+def test_portable_path_hides_user_and_machine_locations(tmp_path):
+    from pathlib import Path
+
+    from nasdaq_trader.data.loader import portable_path
+    root = tmp_path / "proj"
+    (root / "OOS_DATA").mkdir(parents=True)
+    f = root / "OOS_DATA" / "MNQ_SEP25.txt"
+    f.write_text("x")
+    assert portable_path(f, root=root) == "<PROJECT_ROOT>/OOS_DATA/MNQ_SEP25.txt"
+    assert portable_path(Path.home() / "Downloads" / "a.csv", root=root) == "<USER_HOME>/Downloads/a.csv"
+    other = portable_path("/mnt/usb/some/dir/b.csv", root=root)
+    assert other == "<EXTERNAL>/b.csv"
+    for out in (portable_path(f, root=root), other):
+        assert str(tmp_path) not in out and str(Path.home()) not in out

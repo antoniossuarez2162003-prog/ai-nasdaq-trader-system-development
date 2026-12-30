@@ -26,7 +26,7 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
 from nasdaq_trader.contracts import MNQ  # noqa: E402
-from nasdaq_trader.data.loader import load_ninjatrader, sha256_file  # noqa: E402
+from nasdaq_trader.data.loader import load_ninjatrader, portable_path, sha256_file  # noqa: E402
 from nasdaq_trader.data.registry import DATASETS, guard, phase_n_split, quarantine_mask  # noqa: E402
 from nasdaq_trader.data.rollover import parse_contract  # noqa: E402
 from nasdaq_trader.data.sessions import (ET, classify_gaps, et_minute_of_day, is_market_open_minute,  # noqa: E402
@@ -364,7 +364,7 @@ def stage_replicate():
     for sname in ("N_SAMPLE_2025", "N_SAMPLE_2026"):
         df, a, b, prov = split_frame(sname, warmup_days=40)
         x, ba = Ctx(df), BarArrays(df)
-        res["samples"][sname] = {"dataset": prov.path, "sha256": prov.sha256, "start": str(a), "end": str(b),
+        res["samples"][sname] = {"dataset": portable_path(prov.path), "sha256": prov.sha256, "start": str(a), "end": str(b),
                                  "bars_in_frame": len(df), "first_bar": str(df.index[0])}
         for h in REGISTRY:
             t0 = time.time()

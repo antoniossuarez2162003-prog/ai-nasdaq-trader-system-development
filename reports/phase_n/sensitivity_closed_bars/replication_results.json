@@ -12,7 +12,7 @@
  },
  "samples": {
   "N_SAMPLE_2025": {
-   "dataset": "C:\\Users\\anton\\AI_NASDAQ_TRADER_RECOVERED_20261219\\OOS_DATA\\MNQ_SEP25_2025_06_TO_09.txt",
+   "dataset": "<PROJECT_ROOT>/OOS_DATA/MNQ_SEP25_2025_06_TO_09.txt",
    "sha256": "f8ecc46589670b138078be718efc5ddcdcf01a05e28a071975fc7b8acef9dd05",
    "start": "2025-06-12 22:00:00+00:00",
    "end": "2025-09-11 00:00:00+00:00",
@@ -20,7 +20,7 @@
    "first_bar": "2025-06-11 22:01:00+00:00"
   },
   "N_SAMPLE_2026": {
-   "dataset": "C:\\Users\\anton\\AI_NASDAQ_TRADER_RECOVERED_20261219\\OOS_DATA\\MNQ_DEC26_2026_09_TO_11.txt",
+   "dataset": "<PROJECT_ROOT>/OOS_DATA/MNQ_DEC26_2026_09_TO_11.txt",
    "sha256": "70e497bca3f555bdd44402b86acaad57a47df7a2e6c56e2c0f48551a2ff2039f",
    "start": "2026-09-10 22:00:00+00:00",
    "end": "2026-11-21 00:00:00+00:00",

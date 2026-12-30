@@ -33,6 +33,30 @@ class Provenance:
         return d
 
 
+# Where the original research lives relative to this file: <root>/unified_trader/src/nasdaq_trader/data/loader.py
+PROJECT_ROOT = Path(__file__).resolve().parents[4]
+
+
+def portable_path(path: str | Path, root: str | Path | None = None) -> str:
+    """Path for reports and JSON outputs, with no user name or machine-specific location in it.
+
+    Inside the project root it becomes ``<PROJECT_ROOT>/...``; inside the user's home ``<USER_HOME>/...``;
+    anything else is reduced to ``<EXTERNAL>/<file name>``. Use it only for what is written out; read files
+    through the real path.
+    """
+    p = Path(path)
+    try:
+        p = p.resolve()
+    except OSError:
+        pass
+    for tag, base in (("<PROJECT_ROOT>", Path(root) if root else PROJECT_ROOT), ("<USER_HOME>", Path.home())):
+        try:
+            return tag + "/" + p.relative_to(base.resolve()).as_posix()
+        except ValueError:
+            continue
+    return "<EXTERNAL>/" + p.name
+
+
 def sha256_file(path: str | Path) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as fh:

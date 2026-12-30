@@ -44,7 +44,7 @@ Result: completed with exit code 0 on the recovered Windows environment.
 - Full Windows test suite: **210 collected, 210 passed**, process exit code 0.
 - `compileall` for `src` and `tests`: exit code 0.
 - Original-file integrity: 337 manifest entries, 0 changed, 0 missing; verdict `UNCHANGED`.
-- USB snapshot: `E:\\JARVIS_NASDAQ_PRESERVE\\CLEAN_RECOVERY_PACKAGE\\AI_NASDAQ_TRADER\\PHASE_1_PROP_RULE_MODEL_20261223`.
+- USB snapshot: `<USB_ROOT>\\JARVIS_NASDAQ_PRESERVE\\CLEAN_RECOVERY_PACKAGE\\AI_NASDAQ_TRADER\\PHASE_1_PROP_RULE_MODEL_20261223`.
 - Snapshot copied 486 files; 486 source/destination SHA-256 comparisons; 0 mismatches. `SHA256_MANIFEST.csv` SHA-256: `3374F56D1E0A40C8518ECCEF2CA2C69234DD7A2C0505C756F0FC9FCB6BCCA612`.
 
 

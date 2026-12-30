@@ -40,9 +40,9 @@ The following data files were checked on the Windows research machine. SHA-256 v
 ## 3. Local NinjaTrader investigation
 
 The standard NinjaTrader 8 data and install locations were checked:
-- C:\Users\anton\Documents\NinjaTrader 8
-- C:\Users\anton\AppData\Local\NinjaTrader
-- C:\Users\anton\AppData\Roaming\NinjaTrader 8
+- <USER_HOME>\Documents\NinjaTrader 8
+- <USER_HOME>\AppData\Local\NinjaTrader
+- <USER_HOME>\AppData\Roaming\NinjaTrader 8
 - C:\Program Files\NinjaTrader 8
 - C:\Program Files (x86)\NinjaTrader 8
 
@@ -142,7 +142,7 @@ Continue searching only for already-authorized, no-cost broker/provider historic
 
 A documentation snapshot was copied to the project USB:
 
-`E:\JARVIS_NASDAQ_PRESERVE\CLEAN_RECOVERY_PACKAGE\AI_NASDAQ_TRADER\PHASE_O_DATA_AUDIT_20261221`
+`<USB_ROOT>\JARVIS_NASDAQ_PRESERVE\CLEAN_RECOVERY_PACKAGE\AI_NASDAQ_TRADER\PHASE_O_DATA_AUDIT_20261221`
 
 The final snapshot contains the full project documentation tree, README, CHANGELOG, the new multi-contract importer and its tests, and the original-integrity result. **33 files were SHA-256 compared with their source files; zero mismatches were found.** The current USB snapshot includes a SHA256_MANIFEST.csv for repeat verification.
 

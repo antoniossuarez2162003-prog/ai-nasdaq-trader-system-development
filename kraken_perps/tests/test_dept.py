@@ -419,4 +419,11 @@ def test_status_contract_reports_only_real_state(dept, tmp_path):
     assert st["paper"][0]["label"].startswith("BENCHMARK") and st["tasks"]["completed"] == 3
     assert set(st["funding"]) == {"PF_XBTUSD", "PF_ETHUSD"}
     assert st["risk"]["policy"]["max_leverage"] == 1.0
+    health = {w["name"]: w["health"] for w in st["workers"]}
+    # every worker that acted in the daily job (including the reviewer and the supervisor) shows a heartbeat;
+    # the research-only workers that did not act stay NEVER_RAN
+    for name in ("kraken-market-data", "kraken-funding", "kraken-backtest", "kraken-audit", "kraken-supervisor"):
+        assert health[name] == "IDLE_RECENT", name
+    for name in ("kraken-strategy", "kraken-risk"):
+        assert health[name] == "NEVER_RAN", name
     json.dumps(st)

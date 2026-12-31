@@ -56,6 +56,7 @@ class KrakenDepartment:
         tid = led.submit(task_type, payload, idempotency_key=key, owner_role=self.owner[task_type],
                          reviewer_role=REVIEWER[task_type], created_by=sup, depends_on=depends_on)
         led.recover_expired(sup)
+        led.heartbeat(sup, "IDLE")              # the supervisor acted (submit/assign/request review)
         for _ in range(30):                     # bounded: a stage cannot loop forever
             t = led.task(tid)
             st = t["state"]
@@ -75,8 +76,10 @@ class KrakenDepartment:
                 led.send(sup, reviewer.name, "review_requested", {"task_id": tid, "task_type": task_type}, tid)
             elif st == UNDER_REVIEW:
                 reviewer = self.workers[t["reviewer_role"]]
+                led.heartbeat(reviewer.name, "BUSY")
                 ok, review = reviewer.review_task(t)
                 led.review(tid, reviewer.name, ok, review)
+                led.heartbeat(reviewer.name, "IDLE")
                 led.send(reviewer.name, sup, "review_result", {"task_id": tid, "approved": ok, **review}, tid)
             elif st == RUNNING:
                 raise StageStopped(key, st, "task is running in another process (lease not expired)")

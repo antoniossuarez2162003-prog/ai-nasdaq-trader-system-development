@@ -405,3 +405,18 @@ def test_paper_books(dept, tmp_path):
             "symbol": "PF_XBTUSD", "start_utc": "2026-07-01"}]
     out2 = dept.daily(bad, day="2026-08-03")
     assert out2["paper_update"]["stopped"] == FAILED and "not eligible" in out2["paper_update"]["error"]
+
+
+def test_status_contract_reports_only_real_state(dept, tmp_path):
+    from kraken_perps.dept.status import build_status
+    st = build_status(dept, tmp_path / "data")
+    assert st["schema"] == "trading_status/v1" and st["paper"] is None and st["funding"] is None
+    assert st["capture"]["days_captured"] == 0 and st["capture"]["usb_verified_days"] is None
+    assert len(st["workers"]) == 7 and all(w["health"] == "NEVER_RAN" for w in st["workers"])
+    dept.daily([{"id": "B", "kind": "benchmark_long", "symbol": "PF_ETHUSD", "start_utc": "2026-07-01",
+                 "fraction": 0.5}], day="2026-08-02")
+    st = build_status(dept, tmp_path / "data")
+    assert st["paper"][0]["label"].startswith("BENCHMARK") and st["tasks"]["completed"] == 3
+    assert set(st["funding"]) == {"PF_XBTUSD", "PF_ETHUSD"}
+    assert st["risk"]["policy"]["max_leverage"] == 1.0
+    json.dumps(st)

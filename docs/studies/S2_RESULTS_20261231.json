@@ -1,0 +1,135 @@
+{
+ "advanced_to_confirmation": [],
+ "audit": {
+  "data_fingerprints_match": true,
+  "independent_recomputation": true,
+  "no_lookahead_in_decisions": true,
+  "no_profitability_claim": true,
+  "period_matches": true,
+  "prereg_before_backtest": true,
+  "prereg_file_unchanged": true,
+  "risk_policy_hash_current": true,
+  "templates_unmodified": true,
+  "verdicts_follow_preregistered_criteria": true
+ },
+ "eligible_for_paper": [],
+ "funding_conditions": [
+  {
+   "condition": "funding_extreme",
+   "symbol": "PF_XBTUSD",
+   "z_extreme_days": 16
+  },
+  {
+   "condition": "funding_extreme",
+   "symbol": "PF_ETHUSD",
+   "z_extreme_days": 17
+  }
+ ],
+ "period": "DISCOVERY",
+ "prereg_sha256": "ffee2c5ce3e1d3119084e521de3535d9dbfb6c024e82af4ad94c2c7df67caa85",
+ "published_utc": "2026-12-31T17:46:11.816708+00:00",
+ "stages": {
+  "analyse_funding": {
+   "result_sha256": "f91be3f555895714f535652dfa3dce33d1b91d8a9537d2f1271fd5e6e9dfbdbc",
+   "reviewer": "kraken-audit",
+   "state": "APPROVED",
+   "task_id": "05ad1220-0ba4-48f5-be35-85b26ee6e483"
+  },
+  "audit": {
+   "result_sha256": "6921c1d441136adeb80bdcb8f27d010ccc1c8eb5b18984cb8b395cf00805bbc5",
+   "reviewer": "kraken-supervisor",
+   "state": "APPROVED",
+   "task_id": "99187cae-17eb-432c-945e-9109623825e5"
+  },
+  "backtest": {
+   "result_sha256": "92c8246441d722f3c75347eb2f710961bea3eeebc45386d4c7cf9ca105413d48",
+   "reviewer": "kraken-audit",
+   "state": "APPROVED",
+   "task_id": "2fbee5ec-9505-47f8-abea-f84c9dffd30d"
+  },
+  "preregister": {
+   "result_sha256": "c6b5ff22d51c067267c69cf3a130667eb41751016bc1d5d37af692e3907c3e0a",
+   "reviewer": "kraken-audit",
+   "state": "APPROVED",
+   "task_id": "53c17ed4-304b-4937-9110-f244ea824765"
+  },
+  "propose_hypotheses": {
+   "result_sha256": "bc17018fbcb203a7e231833beb7808342321837e467817299f748126dcb05708",
+   "reviewer": "kraken-audit",
+   "state": "APPROVED",
+   "task_id": "68f5eba8-8be8-49de-ae9e-721ef85a17b3"
+  },
+  "risk_review": {
+   "result_sha256": "deb400c5f8594d101c063a37ebebf7c06c17dd1a07b76a1659e5c64a66404a16",
+   "reviewer": "kraken-audit",
+   "state": "APPROVED",
+   "task_id": "e94b6d07-f776-4b2b-9060-115622501372"
+  },
+  "validate_data": {
+   "result_sha256": "8b33a83a0a70d03dc903ee6b5ab6a60c614588c172e7db33b44ed7e25690cdc0",
+   "reviewer": "kraken-audit",
+   "state": "APPROVED",
+   "task_id": "1be2fca9-57f8-42eb-887d-b9ce72a45217"
+  }
+ },
+ "statement": "Research result only. A test that advances needs the unused CONFIRMATION window and a forward paper period; nothing here is evidence of profitability.",
+ "study_id": "S2_FUNDING_EXTREMES_20261231",
+ "tests": {
+  "S2_FZ_FADE:PF_ETHUSD": {
+   "active_days": 17,
+   "fees": 95.08677745,
+   "funding": 17.975802670742766,
+   "max_drawdown": 0.1215905082344656,
+   "max_leverage_used": 0.9003866024540305,
+   "net_return_base": 0.020032112522075485,
+   "net_return_stress": 0.018071115772233526,
+   "p_holm": 1.0,
+   "p_raw": 0.40785921407859216,
+   "risk_approved": true,
+   "sharpe_base": 0.2833150623364054,
+   "verdict": "REJECTED"
+  },
+  "S2_FZ_FADE:PF_XBTUSD": {
+   "active_days": 16,
+   "fees": 118.19723155000001,
+   "funding": 11.427875427808193,
+   "max_drawdown": 0.13530517077159201,
+   "max_leverage_used": 0.9003959308646572,
+   "net_return_base": -0.09407088561221921,
+   "net_return_stress": -0.0947269908054923,
+   "p_holm": 1.0,
+   "p_raw": 0.8457154284571543,
+   "risk_approved": false,
+   "sharpe_base": -1.2980282624055544,
+   "verdict": "REJECTED"
+  },
+  "S2_FZ_FOLLOW:PF_ETHUSD": {
+   "active_days": 17,
+   "fees": 100.03557860000001,
+   "funding": -18.71813310946548,
+   "max_drawdown": 0.1858840442357659,
+   "max_leverage_used": 0.9004461178321137,
+   "net_return_base": -0.053874731170944656,
+   "net_return_stress": -0.055713237802963556,
+   "p_holm": 1.0,
+   "p_raw": 0.6562343765623437,
+   "risk_approved": true,
+   "sharpe_base": -0.470498513209774,
+   "verdict": "REJECTED"
+  },
+  "S2_FZ_FOLLOW:PF_XBTUSD": {
+   "active_days": 16,
+   "fees": 130.6087111,
+   "funding": -12.878467766157495,
+   "max_drawdown": 0.06609084480960054,
+   "max_leverage_used": 0.9003797709570268,
+   "net_return_base": 0.06508690211338397,
+   "net_return_stress": 0.06433737517951976,
+   "p_holm": 0.9095090490950904,
+   "p_raw": 0.2273772622737726,
+   "risk_approved": false,
+   "sharpe_base": 0.9367372867985742,
+   "verdict": "REJECTED"
+  }
+ }
+}

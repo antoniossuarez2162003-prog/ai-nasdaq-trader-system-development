@@ -1,0 +1,304 @@
+"""JARVIS Trading Command Centre: a static, self-contained HTML page built from department status documents.
+
+Every number on the page comes from a ``trading_status/v1`` document. Missing information is shown as missing.
+Data is labelled REAL (market data) or SIMULATED (fills, equity). Workers are shown with their last heartbeat
+and the note that they are not resident processes. Nothing on the page is "online" unless a document says so.
+No external resources are loaded, so it works offline and leaks nothing.
+"""
+from __future__ import annotations
+
+import html
+from datetime import datetime, timezone
+
+from .contract import DEPARTMENTS, STALE_HOURS, age_hours, problems, worker_summary
+
+E = html.escape
+
+
+def _fmt(v, nd=2, pct=False):
+    if v is None:
+        return '<span class="na">n/a</span>'
+    if isinstance(v, bool):
+        return "yes" if v else "no"
+    if isinstance(v, (int, float)):
+        return f"{v * 100:.{nd}f} %" if pct else (f"{v:,.{nd}f}" if isinstance(v, float) else f"{v:,}")
+    return E(str(v))
+
+
+def _chip(kind: str) -> str:
+    cls = {"REAL": "real", "SIMULATED": "sim", "RESEARCH": "res"}.get(kind, "res")
+    return f'<span class="chip {cls}">{E(kind)}</span>'
+
+
+def _status(level: str, text: str) -> str:
+    icon = {"good": "&#10003;", "warning": "!", "critical": "&#9632;", "neutral": "&#8226;"}[level]
+    return f'<span class="st {level}"><span class="ic" aria-hidden="true">{icon}</span>{E(text)}</span>'
+
+
+def _table(head: list[str], rows: list[list[str]], cls: str = "") -> str:
+    th = "".join(f"<th>{E(h)}</th>" for h in head)
+    tr = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in rows)
+    return f'<div class="tw"><table class="{cls}"><thead><tr>{th}</tr></thead><tbody>{tr}</tbody></table></div>'
+
+
+def _estop(doc: dict) -> str:
+    est = doc.get("emergency_stop") or {}
+    eng = est.get("engaged")
+    if eng is True:
+        return _status("critical", "EMERGENCY STOP ENGAGED")
+    if eng is False:
+        return _status("good", "Emergency stop not engaged")
+    return _status("neutral", "Emergency stop: " + (est.get("note") or "unknown"))
+
+
+def _equity_chart(books: list[dict]) -> str:
+    series = [(b["id"], [(t, e) for t, e in (b.get("equity_daily") or [])]) for b in books if b.get("equity_daily")]
+    if not series:
+        return '<p class="na">No simulated equity points yet.</p>'
+    W, H, L, R, T, B = 640, 220, 64, 16, 12, 28
+    ts = [t for _, s in series for t, _ in s]
+    es = [e for _, s in series for _, e in s] + [10000.0]
+    t0, t1 = min(ts), max(ts)
+    lo, hi = min(es), max(es)
+    pad = max((hi - lo) * 0.15, 25.0)
+    lo, hi = lo - pad, hi + pad
+
+    def x(t):
+        return L + (W - L - R) * ((t - t0) / (t1 - t0) if t1 > t0 else 0.5)
+
+    def y(e):
+        return T + (H - T - B) * (1 - (e - lo) / (hi - lo))
+    grid = []
+    for i in range(5):
+        v = lo + (hi - lo) * i / 4
+        grid.append(f'<line class="grid" x1="{L}" x2="{W - R}" y1="{y(v):.1f}" y2="{y(v):.1f}"/>'
+                    f'<text class="tick" x="{L - 6}" y="{y(v) + 4:.1f}" text-anchor="end">{v:,.0f}</text>')
+    for t in (t0, t1):
+        d = datetime.fromtimestamp(t / 1000, timezone.utc).strftime("%m-%d")
+        grid.append(f'<text class="tick" x="{x(t):.1f}" y="{H - 8}" text-anchor="middle">{d}</text>')
+    ref = f'<line class="ref" x1="{L}" x2="{W - R}" y1="{y(10000):.1f}" y2="{y(10000):.1f}"/>' \
+          f'<text class="tick" x="{W - R}" y="{y(10000) - 4:.1f}" text-anchor="end">start 10,000</text>'
+    lines, pts = [], []
+    for k, (name, s) in enumerate(series[:2]):
+        path = " ".join(f"{'M' if i == 0 else 'L'}{x(t):.1f},{y(e):.1f}" for i, (t, e) in enumerate(s))
+        lines.append(f'<path class="ln s{k + 1}" d="{path}"/>')
+        for t, e in s:
+            lab = f"{name} · {datetime.fromtimestamp(t / 1000, timezone.utc):%Y-%m-%d} · {e:,.2f} USD (simulated)"
+            pts.append(f'<circle class="pt s{k + 1}" cx="{x(t):.1f}" cy="{y(e):.1f}" r="4"/>'
+                       f'<circle class="hit" cx="{x(t):.1f}" cy="{y(e):.1f}" r="10" data-tip="{E(lab)}"/>')
+    legend = "".join(f'<span class="lg"><span class="sw s{k + 1}"></span>{E(n)}</span>'
+                     for k, (n, _) in enumerate(series[:2]))
+    return (f'<div class="chart"><div class="legend">{legend}</div>'
+            f'<div class="scroll"><svg viewBox="0 0 {W} {H}" role="img" aria-label="Simulated paper equity per day, USD">'
+            f'{"".join(grid)}{ref}{"".join(lines)}{"".join(pts)}</svg></div><div class="tip" hidden></div></div>')
+
+
+def _common(doc: dict, now: datetime) -> str:
+    age = age_hours(doc, now)
+    stale = age > STALE_HOURS
+    ws = worker_summary(doc)
+    bad = problems(doc)
+    rows = [["Mode", E(doc["mode"])],
+            ["Status generated", f'{E(doc["generated_utc"])} ({age:.1f} h ago) '
+             + (_status("warning", "STALE: older than 26 h") if stale else _status("good", "fresh"))],
+            ["Emergency stop", _estop(doc)],
+            ["Data", f'{_chip("REAL" if "REAL" in doc["data"]["kind"].upper() else "RESEARCH")} {E(doc["data"]["kind"])}'],
+            ["Workers", f'{ws["total"]} defined, {ws["resident_processes"]} resident processes. {E(ws["note"] or "")}'],
+            ["Contract check", _status("good", "valid") if not bad else _status("critical", "; ".join(bad))]]
+    return _table(["", ""], rows, "kv")
+
+
+def _counts(r: dict) -> tuple[int, int, int]:
+    """(tests, rejected, candidates) for one study; explicit counts in the document win over counting verdicts."""
+    v = r.get("verdicts") or {}
+    n = r.get("hypotheses", len(v))
+    rej = r.get("rejected", sum(1 for x in v.values() if str(x).startswith("REJECTED")))
+    cand = r.get("candidates", sum(1 for x in v.values() if str(x).startswith(("CANDIDATE", "ADVANCE"))))
+    return n, rej, cand
+
+
+def _research_rows(doc: dict) -> list[list[str]]:
+    out = []
+    for r in doc.get("research") or []:
+        v = r.get("verdicts") or {}
+        n, rej, cand = _counts(r)
+        out.append([E(r.get("study_id", "?")), _fmt(n), _fmt(rej), _fmt(cand),
+                    E(r.get("review") or ("audit passed" if r.get("audit_passed") else "—")),
+                    "<br>".join(f"{E(k)}: {E(str(x).split(' ')[0])}" for k, x in v.items())])
+    return out
+
+
+def kraken_view(doc: dict, now: datetime) -> str:
+    parts = [_common(doc, now)]
+    pol = (doc.get("risk") or {}).get("policy") or {}
+    parts.append("<h3>Risk policy (deterministic; AI cannot change it)</h3>" + _table(
+        ["Max leverage", "Daily loss limit", "Max drawdown", "Liquidations allowed", "Symbols", "Policy SHA-256"],
+        [[_fmt(pol.get("max_leverage"), 1) + "x", _fmt(pol.get("daily_loss_limit"), 1, True),
+          _fmt(pol.get("max_drawdown_limit"), 1, True), _fmt(pol.get("allow_liquidations")),
+          E(", ".join(pol.get("allowed_symbols") or [])),
+          f'<code>{E(str((doc.get("risk") or {}).get("policy_sha256", ""))[:16])}…</code>']]))
+    parts.append("<h3>Workers</h3><p class='note'>Workers run only inside the scheduled daily job. None is a "
+                 "resident process; health is from the last heartbeat.</p>" + _table(
+        ["Worker", "Role", "Health", "Last heartbeat (UTC)"],
+        [[E(w["name"]), E(w["role"]), _status({"IDLE_RECENT": "good", "BUSY": "good", "STALE": "warning"}.get(
+            w["health"], "neutral"), w["health"]), _fmt(w.get("last_heartbeat_utc"))] for w in doc["workers"]]))
+    t = doc.get("tasks") or {}
+    c = t.get("counts") or {}
+    parts.append("<h3>Task ledger</h3>" + _table(list(c.keys()), [[_fmt(v) for v in c.values()]]))
+    sy = (doc["data"].get("symbols") or {})
+    parts.append(f"<h3>Market data {_chip('REAL')}</h3>" + _table(
+        ["Symbol", "1h candles", "Last close (UTC)", "Gaps", "Funding records", "Last funding (UTC)", "Age (h)"],
+        [[E(s), _fmt(v.get("candles")), _fmt(v.get("last_close_utc")), _fmt(v.get("candle_gaps")),
+          _fmt(v.get("funding_records")), _fmt(v.get("funding_last_utc")), _fmt(v.get("data_age_hours"), 1)]
+         for s, v in sy.items()]) + "".join(f"<p class='issue'>{_status('warning', i)}</p>"
+                                           for i in doc["data"].get("issues") or []))
+    cap = doc.get("capture") or {}
+    parts.append("<h3>Daily capture</h3>" + _table(
+        ["Days captured", "First", "Last", "USB-verified days"],
+        [[_fmt(cap.get("days_captured")), _fmt(cap.get("first_day")), _fmt(cap.get("last_day")),
+          _fmt(cap.get("usb_verified_days")) if cap.get("usb_verified_days") is not None else E(cap.get("usb_note") or "n/a")]]))
+    fu = doc.get("funding") or {}
+    parts.append(f"<h3>Funding {_chip('REAL')}</h3>" + _table(
+        ["Symbol", "Latest (annualised)", "Latest (UTC)", "z at next decision"],
+        [[E(s), _fmt(v.get("latest_annualised"), 2, True), _fmt(v.get("latest_utc")),
+          _fmt(v.get("z_at_next_decision")) if v.get("z_at_next_decision") is not None
+          else '<span class="na">n/a (funding data stale)</span>'] for s, v in fu.items()]))
+    books = doc.get("paper") or []
+    parts.append(f"<h3>Paper books {_chip('SIMULATED')}</h3><p class='note'>Simulated fills on real prices. "
+                 "Benchmarks are not strategies.</p>" + _equity_chart(books) + _table(
+        ["Book", "Label", "Equity (USD)", "Return", "Max DD", "Fees", "Funding", "Max lev.", "Kill switch"],
+        [[E(b["id"]), E(b.get("label", "")), _fmt(b.get("equity")), _fmt(b.get("return_since_start"), 2, True),
+          _fmt(b.get("max_drawdown"), 2, True), _fmt(b.get("fees")), _fmt(b.get("funding")),
+          _fmt(b.get("max_leverage_used")),
+          _status("warning", f"latched: {b.get('kill_reason')}") if b.get("killed") else _status("good", "not triggered")]
+         for b in books]) if books else "<p class='na'>No paper books.</p>")
+    parts.append(f"<h3>Research {_chip('RESEARCH')}</h3>" + _table(
+        ["Study", "Tests", "Rejected", "Advanced", "Review", "Verdicts"], _research_rows(doc)))
+    return "".join(parts)
+
+
+def nasdaq_view(doc: dict, now: datetime) -> str:
+    parts = [_common(doc, now)]
+    d = doc["data"]
+    parts.append(f"<h3>Registered datasets {_chip('REAL')}</h3>" + _table(
+        ["Dataset", "Contract", "Provenance", "Present", "SHA-256"],
+        [[E(x["key"]), _fmt(x.get("contract")), E(x["provenance"]),
+          _status("good", "present") if x["present"] else _status("neutral", x.get("note") or "absent"),
+          f"<code>{E(x['sha256'][:16])}…</code>" if x.get("sha256") else _fmt(None)] for x in d.get("datasets") or []]))
+    h = d.get("holdout") or {}
+    parts.append("<h3>Locked final holdout</h3>" + _table(
+        ["Window (UTC)", "Locked", "Guard"],
+        [[f'{E(h.get("start_utc", "?"))} → {E(h.get("end_utc", "?"))}',
+          _status("good", "locked") if h.get("locked") else _status("critical", "NOT LOCKED"), E(h.get("guard", ""))]]))
+    ff = d.get("forward_feed") or {}
+    parts.append("<h3>Forward data</h3>" + _table(["Connected", "Note"], [[
+        _status("good", "yes") if ff.get("connected") else _status("warning", "no"), E(ff.get("note", ""))]]))
+    parts.append(f"<h3>Research {_chip('RESEARCH')}</h3>" + _table(
+        ["Study", "Tests", "Rejected", "Candidates", "Review", "Verdicts"], _research_rows(doc)))
+    rd = doc.get("readiness") or {}
+    parts.append("<h3>Readiness</h3>" + _table(
+        ["Candidate strategies", "Paper approved", "Live approved", "Live trading"],
+        [[_fmt(rd.get("candidate_strategies")), _fmt(rd.get("paper_approved")), _fmt(rd.get("live_approved")),
+          _status("critical", rd.get("live_trading", "PROHIBITED"))]]))
+    parts.append(f"<h3>Paper {_chip('SIMULATED')}</h3><p class='na'>{E(doc.get('paper_note') or 'No paper data.')}</p>")
+    return "".join(parts)
+
+
+def global_view(docs: dict, now: datetime, errors: dict | None = None) -> str:
+    cards = []
+    for dep, name in DEPARTMENTS.items():
+        doc = docs.get(dep)
+        if doc is None:
+            why = (errors or {}).get(dep) or "no status document"
+            cards.append(f'<section class="card"><h3>{E(name)}</h3>{_status("warning", why)}</section>')
+            continue
+        res = doc.get("research") or []
+        rej = sum(_counts(r)[1] for r in res)
+        cand = sum(_counts(r)[2] for r in res)
+        books = doc.get("paper") or []
+        age = age_hours(doc, now)
+        ws = worker_summary(doc)
+        cards.append(
+            f'<section class="card"><h3>{E(name)}</h3>'
+            f'<p>{_estop(doc)}</p>'
+            f'<p>{_status("warning", f"status {age:.1f} h old (stale)") if age > STALE_HOURS else _status("good", f"status {age:.1f} h old")}</p>'
+            f'<dl><dt>Data</dt><dd>{E(doc["data"]["kind"])}</dd>'
+            f'<dt>Workers</dt><dd>{ws["total"]} defined · {ws["resident_processes"]} resident</dd>'
+            f'<dt>Research verdicts</dt><dd>{rej} rejected · {cand} candidates</dd>'
+            f'<dt>Paper {_chip("SIMULATED")}</dt><dd>{len(books)} book(s)'
+            + (" · " + ", ".join(f'{E(b["id"])}: {_fmt(b.get("return_since_start"), 2, True)}' for b in books) if books
+               else " · " + E(doc.get("paper_note") or "none")) + '</dd>'
+            f'<dt>Live trading</dt><dd>{_status("critical", "PROHIBITED")}</dd></dl></section>')
+    return f'<div class="cards">{"".join(cards)}</div>'
+
+
+CSS = """
+:root{--page:#f9f9f9;--surf:#fff;--ink:#191919;--ink2:#666;--line:#e3e3e3;--s1:#257de0;--s2:#f47230;
+--good:#0aac23;--warn:#fbb315;--crit:#dc3c3d;--real:#e6f1fd;--sim:#fdeee6;--res:#efefef}
+@media (prefers-color-scheme:dark){:root{--page:#0b0b0b;--surf:#191919;--ink:#efefef;--ink2:#9c9c9c;--line:#333;
+--s1:#338ced;--s2:#e76624;--real:#0f2a4a;--sim:#4a240f;--res:#2a2a2a}}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--page);color:var(--ink)}
+header{padding:16px 20px;background:var(--surf);border-bottom:1px solid var(--line)}
+h1{font-size:18px;margin:0 0 4px}h2{font-size:16px;margin:20px 0 8px}h3{font-size:14px;margin:18px 0 6px}
+.banner{font-weight:600;color:var(--ink)}.sub{color:var(--ink2);font-size:12px}
+nav{display:flex;gap:6px;padding:10px 20px;flex-wrap:wrap}nav button{font:inherit;padding:6px 12px;border:1px solid var(--line);
+background:var(--surf);color:var(--ink);border-radius:6px;cursor:pointer}nav button[aria-selected=true]{border-color:var(--s1);box-shadow:inset 0 -2px 0 var(--s1)}
+main{padding:0 20px 40px;max-width:1200px}section.view[hidden]{display:none}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.card{background:var(--surf);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;margin:8px 0 0}dt{color:var(--ink2)}dd{margin:0}
+.tw{overflow-x:auto;background:var(--surf);border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{padding:6px 10px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--ink2);font-weight:500;font-size:12px}table.kv th{display:none}table.kv td:first-child{color:var(--ink2);width:160px}
+.chip{display:inline-block;font-size:11px;font-weight:600;padding:1px 6px;border-radius:4px;color:var(--ink)}
+.chip.real{background:var(--real)}.chip.sim{background:var(--sim)}.chip.res{background:var(--res)}
+.st{display:inline-flex;align-items:center;gap:5px}.st .ic{display:inline-grid;place-items:center;width:15px;height:15px;border-radius:50%;
+font-size:10px;color:#fff}.st.good .ic{background:var(--good)}.st.warning .ic{background:var(--warn);color:#0b0b0b}
+.st.critical .ic{background:var(--crit)}.st.neutral .ic{background:var(--ink2)}
+.na{color:var(--ink2)}.note{color:var(--ink2);font-size:12px;margin:2px 0 6px}code{font-size:12px}
+.chart{position:relative;max-width:760px;background:var(--surf);border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:8px}
+.chart svg{width:100%;height:auto;display:block;min-width:520px}.chart .scroll{overflow-x:auto}.grid{stroke:var(--line);stroke-width:1}.ref{stroke:var(--ink2);stroke-dasharray:3 3}
+.tick{fill:var(--ink2);font-size:11px}.ln{fill:none;stroke-width:2}.ln.s1{stroke:var(--s1)}.ln.s2{stroke:var(--s2)}
+.pt{stroke:var(--surf);stroke-width:2}.pt.s1{fill:var(--s1)}.pt.s2{fill:var(--s2)}.hit{fill:transparent;cursor:crosshair}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--ink2);margin:0 0 4px 4px}.lg{display:inline-flex;align-items:center;gap:6px}
+.sw{width:14px;height:3px;border-radius:2px;display:inline-block}.sw.s1{background:var(--s1)}.sw.s2{background:var(--s2)}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--surf);font-size:12px;padding:4px 8px;border-radius:4px;white-space:normal;max-width:240px}
+footer{color:var(--ink2);font-size:12px;padding:0 20px 24px}
+@media (max-width:600px){header,main,nav,footer{padding-left:12px;padding-right:12px}table.kv td:first-child{width:110px}}
+"""
+
+JS = """
+document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>{
+document.querySelectorAll('nav button').forEach(x=>x.setAttribute('aria-selected',x===b));
+document.querySelectorAll('section.view').forEach(v=>v.hidden=v.id!==b.dataset.v);}));
+document.querySelectorAll('.chart').forEach(c=>{const tip=c.querySelector('.tip');
+c.querySelectorAll('.hit').forEach(h=>{h.addEventListener('mouseenter',()=>{tip.textContent=h.dataset.tip;tip.hidden=false;
+const r=c.getBoundingClientRect(),p=h.getBoundingClientRect();tip.style.left=Math.max(4,Math.min(p.left-r.left-60,r.width-248))+'px';
+tip.style.top=(p.top-r.top-30)+'px';});h.addEventListener('mouseleave',()=>tip.hidden=true);});});
+"""
+
+
+def render(docs: dict, now: datetime | None = None, errors: dict | None = None) -> str:
+    """``docs`` maps department -> valid status document; ``errors`` maps department -> why it is missing."""
+    now = now or datetime.now(timezone.utc)
+    views = [("global", "Global overview", global_view(docs, now, errors))]
+    if "nasdaq" in docs:
+        views.append(("nasdaq", "AI NASDAQ TRADER", nasdaq_view(docs["nasdaq"], now)))
+    if "kraken" in docs:
+        views.append(("kraken", "KRAKEN PERPETUALS", kraken_view(docs["kraken"], now)))
+    nav = "".join(f'<button data-v="{v}" aria-selected="{str(i == 0).lower()}">{E(t)}</button>'
+                  for i, (v, t, _) in enumerate(views))
+    body = "".join(f'<section class="view" id="{v}"{"" if i == 0 else " hidden"}><h2>{E(t)}</h2>{c}</section>'
+                   for i, (v, t, c) in enumerate(views))
+    src = "; ".join(f"{DEPARTMENTS[k]} status {d.get('generated_utc')}" for k, d in docs.items()) or "no status files"
+    return (f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
+            f'<meta name="viewport" content="width=device-width,initial-scale=1">'
+            f'<title>JARVIS Trading Command Centre</title><style>{CSS}</style></head><body>'
+            f'<header><h1>JARVIS Trading Command Centre</h1>'
+            f'<div class="banner">Simulation and research only. No live trading. No exchange or broker account is connected.</div>'
+            f'<div class="sub">Page built {now:%Y-%m-%d %H:%M} UTC from: {E(src)}.<br>'
+            f'{_chip("REAL")} market data · {_chip("SIMULATED")} fills and equity · {_chip("RESEARCH")} study results</div></header>'
+            f'<nav>{nav}</nav><main>{body}</main>'
+            f'<footer>Static page. It does not update itself and shows only what the status files contain. '
+            f'Department workers run only during scheduled or manual jobs.</footer>'
+            f'<script>{JS}</script></body></html>')

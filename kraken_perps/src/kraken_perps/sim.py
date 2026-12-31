@@ -16,6 +16,15 @@ with the bar close:
   (buy: low <= price - tick; sell: high >= price + tick). Touching is not enough, because candles show nothing
   about queue position. Fills are all-or-nothing at the limit price with the MAKER fee. An unfilled order expires
   after ``expire_bars`` bars.
+- Partial fills (optional): with ``max_participation`` set, a resting order fills at most that fraction of the
+  bar's reported volume per bar (rounded down to the contract step); the rest keeps working until it fills or
+  expires. With it unset, fills are all-or-nothing as above.
+
+Spread. ``half_spread_ticks`` is added to every taker price on top of ``slippage_ticks`` (buys pay up, sells
+receive less). Candles carry no quotes, so this is an assumption, reported in the metrics.
+
+Emergency stop. ``stop_check`` (a callable) is polled at every bar; once it returns True the kill switch trips
+with reason EMERGENCY_STOP: working orders are cancelled and the position is flattened at the next open.
 
 Fees. Taken from a Kraken fee schedule; the tier follows the trailing 30-day traded notional (simulated fills plus
 ``prior_30d_volume``). Maker fees may be negative (rebates).
@@ -139,7 +148,8 @@ class _Working:
 class Simulator:
     def __init__(self, spec: ContractSpec, candles: Sequence[Candle], interval: str, fees: FeeSchedule,
                  funding: Sequence[FundingRate] = (), limits: RiskLimits = RiskLimits(),
-                 initial_equity: float = 1_000.0, slippage_ticks: int = 1):
+                 initial_equity: float = 1_000.0, slippage_ticks: int = 1, half_spread_ticks: int = 0,
+                 max_participation: float | None = None, stop_check: Callable[[], bool] | None = None):
         assert_simulation_only()
         if interval not in INTERVAL_MS:
             raise ValueError(f"unsupported interval {interval!r}")
@@ -156,7 +166,14 @@ class Simulator:
         self.step = INTERVAL_MS[interval]
         self.funding = {f.time_ms: f for f in funding}
         self.fees, self.limits = fees, limits
-        self.initial_equity, self.slip = float(initial_equity), int(slippage_ticks)
+        if half_spread_ticks < 0 or slippage_ticks < 0:
+            raise ValueError("slippage and spread must be non-negative")
+        if max_participation is not None and not 0 < max_participation <= 1:
+            raise ValueError("max_participation must be in (0, 1]")
+        self.initial_equity = float(initial_equity)
+        self.slip = int(slippage_ticks) + int(half_spread_ticks)   # total adverse ticks on taker fills
+        self.half_spread = int(half_spread_ticks)
+        self.participation, self.stop_check = max_participation, stop_check
 
     # --- accounting -------------------------------------------------------------------------------------------
     def _equity(self, price: float) -> float:
@@ -192,6 +209,10 @@ class Simulator:
         self.vol_sum += notional
         self.n_maker += liquidity == "maker"
         self.res.fills.append(Fill(t, delta, price, fee, realized, reason, liquidity))
+        eq = self._equity(price)
+        if new_qty:
+            lev = self.spec.notional(new_qty, price) / eq if eq > 0 else math.inf
+            self.max_lev_used = max(self.max_lev_used, lev)
 
     def _event(self, t: int, kind: str, detail: str) -> None:
         self.res.events.append(Event(t, kind, detail))
@@ -297,10 +318,23 @@ class Simulator:
                 self._trade(c.time_ms, w.target, price, "LIMIT_TAKER", "taker")
             return
         through = c.low <= w.price - tick if w.side > 0 else c.high >= w.price + tick
-        if through:
+        if not through:
+            return
+        target, reason = w.target, "LIMIT_MAKER"
+        if self.participation is not None:
+            cap = self.spec.round_qty(self.participation * max(c.volume, 0.0))
+            remaining = w.target - self.qty
+            if cap <= 0:
+                return self._event(c.time_ms, "NO_FILL_VOLUME", "price traded through but bar volume allows no fill")
+            if abs(remaining) > cap:
+                target, reason = self.qty + math.copysign(cap, remaining), "LIMIT_MAKER_PARTIAL"
+        if target == w.target:
             self.working = None
-            if self._risk_ok(c.time_ms, w.target, w.price, "maker"):
-                self._trade(c.time_ms, w.target, w.price, "LIMIT_MAKER", "maker")
+        if self._risk_ok(c.time_ms, target, w.price, "maker"):
+            self._trade(c.time_ms, target, w.price, reason, "maker")
+            self.n_partial += reason == "LIMIT_MAKER_PARTIAL"
+        else:
+            self.working = None
 
     # --- main loop --------------------------------------------------------------------------------------------
     def run(self, strategy: Strategy) -> SimResult:
@@ -308,7 +342,8 @@ class Simulator:
         self.cash, self.qty, self.entry = self.initial_equity, 0.0, 0.0
         self.fees_paid = self.funding_paid = self.realized = 0.0
         self.missing_funding, self.killed, self.kill_reason = 0, False, ""
-        self.liquidations = self.n_maker = self.n_limits = 0
+        self.liquidations = self.n_maker = self.n_limits = self.n_partial = 0
+        self.max_lev_used = 0.0
         self.vol_window, self.vol_sum = deque(), 0.0
         self.working: _Working | None = None
         pending: float | None = None
@@ -320,6 +355,8 @@ class Simulator:
             self._funding_due(prev_t, t, lambda h: c.open if h == t else prev_close)
             if day != t // DAY_MS:
                 day, day_start = t // DAY_MS, self._equity(c.open)
+            if self.stop_check is not None and not self.killed and self.stop_check():
+                self._kill(t, "EMERGENCY_STOP")
             if self.killed and self.qty:
                 pending = 0.0
             if pending is not None:
@@ -372,6 +409,8 @@ class Simulator:
             "killed": self.killed, "kill_reason": self.kill_reason,
             "missing_funding_hours": self.missing_funding,
             "fee_schedule": self.fees.name, "fee_source": self.fees.source,
+            "max_leverage_used": self.max_lev_used, "partial_fills": self.n_partial, "half_spread_ticks": self.half_spread,
+            "slippage_ticks": self.slip - self.half_spread, "max_participation": self.participation,
         }
         return self.res
 

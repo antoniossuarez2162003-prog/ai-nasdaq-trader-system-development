@@ -1,0 +1,83 @@
+{
+ "author_worker": "kraken-strategy",
+ "created_utc": "2026-12-31T17:45:40.658099+00:00",
+ "criteria": {
+  "holm_adjusted_bootstrap_p_below": 0.05,
+  "min_active_days": 10,
+  "min_sharpe": 0.5,
+  "net_return_positive": [
+   "BASE",
+   "STRESS"
+  ],
+  "pass_means": "advance to CONFIRMATION 2026-08-01..2026-12-01; never 'profitable'"
+ },
+ "execution": {
+  "costs": {
+   "BASE": {
+    "half_spread_ticks": 1,
+    "slippage_ticks": 1
+   },
+   "STRESS": {
+    "half_spread_ticks": 2,
+    "slippage_ticks": 2
+   }
+  },
+  "equity": 10000.0,
+  "fee_schedule": "from capture (Pro)",
+  "interval": "1h",
+  "kill_switch": "disabled in research backtests; the risk review applies the policy limits",
+  "leverage_policy": 1.0,
+  "size_fraction": 0.9
+ },
+ "hypotheses": [
+  {
+   "id": "S2_FZ_FADE:PF_XBTUSD",
+   "rule": "S2_FZ_FADE",
+   "symbol": "PF_XBTUSD",
+   "template": {
+    "condition": "funding_extreme",
+    "direction": -1,
+    "z_threshold": 2.0
+   }
+  },
+  {
+   "id": "S2_FZ_FOLLOW:PF_XBTUSD",
+   "rule": "S2_FZ_FOLLOW",
+   "symbol": "PF_XBTUSD",
+   "template": {
+    "condition": "funding_extreme",
+    "direction": 1,
+    "z_threshold": 2.0
+   }
+  },
+  {
+   "id": "S2_FZ_FADE:PF_ETHUSD",
+   "rule": "S2_FZ_FADE",
+   "symbol": "PF_ETHUSD",
+   "template": {
+    "condition": "funding_extreme",
+    "direction": -1,
+    "z_threshold": 2.0
+   }
+  },
+  {
+   "id": "S2_FZ_FOLLOW:PF_ETHUSD",
+   "rule": "S2_FZ_FOLLOW",
+   "symbol": "PF_ETHUSD",
+   "template": {
+    "condition": "funding_extreme",
+    "direction": 1,
+    "z_threshold": 2.0
+   }
+  }
+ ],
+ "multiple_testing": "Holm over all 4 tests of this study",
+ "period": "DISCOVERY",
+ "period_ms": [
+  1767225600000,
+  1785542400000
+ ],
+ "rules_module": "kraken_perps/research/s2.py",
+ "rules_module_sha256": "6a89ee6041f7221db599def2371250d6a3864dd72ccf48ccc85384befd161e37",
+ "study_id": "S2_FUNDING_EXTREMES_20261231"
+}

@@ -182,6 +182,10 @@ def test_invalid_data_blocks_reports_and_downstream_never_runs(tmp_path, spec):
     assert len(d.ledger.tasks()) == 1
     kinds = [(m["sender"], m["kind"], m["recipient"]) for m in d.ledger.messages()]
     assert ("kraken-market-data", "error_report", SUP) in kinds and (SUP, "escalation", "owner") in kinds
+    from kraken_perps.dept.status import build_status
+    st = build_status(d, tmp_path / "data")["tasks"]
+    assert [(r["type"], r["state"]) for r in st["failed_assignments"]] == [("validate_data", BLOCKED)]
+    assert st["failed_assignments"][0]["error"] and len(st["escalations"]) == 1
     d.shutdown()
 
 
@@ -202,6 +206,11 @@ def test_reviewer_rejection_stops_pipeline_and_stays_visible(tmp_path, spec, mon
     esc = [m for m in d.ledger.messages() if m["kind"] == "escalation"]
     assert len(esc) == 1 and esc[0]["recipient"] == "owner" and esc[0]["body"]["reason"] == "test rejection"
     assert not list((d.ctx.state_dir / "reports").glob("*.json"))
+    from kraken_perps.dept.status import build_status
+    st = build_status(d, tmp_path / "data")["tasks"]             # the Command Centre sees the rejection and why
+    assert [(r["type"], r["review_reason"]) for r in st["rejected_reviews"]] == [("backtest", "test rejection")]
+    assert [e["reason"] for e in st["escalations"]] == ["test rejection"]
+    assert st["queue"] == [] and st["review_queue"] == []
     d.shutdown()
 
 

@@ -28,6 +28,19 @@ def capture_history(data_root: Path, mirror_root: Path | None = None) -> dict:
             "usb_note": None if mirrored is not None else "USB mirror not reachable from this run"}
 
 
+def _iso(ts):
+    return None if ts is None else datetime.fromtimestamp(ts, timezone.utc).isoformat(timespec="seconds")
+
+
+def _row(t: dict) -> dict:
+    """One task as the Command Centre shows it: what it is, who has it, where it stands and why."""
+    return {"id": t["id"], "type": t["task_type"], "state": t["state"], "worker": t["assigned_to"],
+            "reviewer": t["reviewer"], "attempts": t["attempts"], "priority": t.get("priority", 100),
+            "updated_utc": _iso(t["updated_at"]),
+            "error": (t["last_error"] or "")[:200] or None,
+            "review_reason": ((t.get("review") or {}).get("reason") or "")[:200] or None}
+
+
 def build_status(dept, data_root: Path, mirror_root: Path | None = None) -> dict:
     led = dept.ledger
     now = datetime.fromtimestamp(dept.clock(), timezone.utc)
@@ -57,7 +70,15 @@ def build_status(dept, data_root: Path, mirror_root: Path | None = None) -> dict
                   "blocked": counts["BLOCKED"], "pending_review": counts["UNDER_REVIEW"] + counts["COMPLETED"],
                   "recent": [{"type": t["task_type"], "state": t["state"], "key": t["idempotency_key"],
                               "reviewer": t["reviewer"], "error": (t["last_error"] or "")[:200]}
-                             for t in tasks[-15:]]},
+                             for t in tasks[-15:]],
+                  "queue": [_row(t) for t in tasks if t["state"] in ("QUEUED", "ASSIGNED", "RUNNING")],
+                  "review_queue": [_row(t) for t in tasks if t["state"] in ("COMPLETED", "UNDER_REVIEW")],
+                  "failed_assignments": [_row(t) for t in tasks if t["state"] in ("FAILED", "BLOCKED")][-20:],
+                  "rejected_reviews": [_row(t) for t in tasks if t["state"] == "REJECTED"][-20:],
+                  "escalations": [{"task_id": m["body"].get("task_id"), "task_type": m["body"].get("task_type"),
+                                   "state": m["body"].get("state"), "reason": str(m["body"].get("reason"))[:200],
+                                   "at_utc": _iso(m["at"])}
+                                  for m in led.messages(recipient="owner") if m["kind"] == "escalation"][-20:]},
         "data": {"validated_at": data_at and datetime.fromtimestamp(data_at, timezone.utc).isoformat(timespec="seconds"),
                  "kind": "REAL public market data (Kraken Futures)",
                  "symbols": {s: {k: v[k] for k in ("candles", "last_close_utc", "candle_gaps", "funding_records",

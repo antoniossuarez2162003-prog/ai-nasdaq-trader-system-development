@@ -189,7 +189,8 @@ def test_dashboard_shows_real_and_simulated_labels_and_no_fake_online():
               "0 resident", "not a resident process", "latched: DAILY_LOSS_LIMIT 2.0%", "PROHIBITED", "locked",
               "n/a (funding data stale)", "MNQ has no resident worker processes"):
         assert s in page, s
-    assert not re.search(r"(?i)\bonline\b|\blive now\b|\bconnected to (kraken|broker)\b", page)
+    assert "0 online" in page                             # counted from reported health only
+    assert not re.search(r"(?i)online, (idle|busy)|\blive now\b|\bconnected to (kraken|broker)\b", page)
     assert "http://" not in page and "https://" not in page          # no external resources
     assert 'name="viewport"' in page
 
@@ -222,3 +223,62 @@ def test_shared_layer_imports_no_department_and_no_order_paths():
     assert not re.search(r"^\s*(from|import)\s+(kraken_perps|nasdaq_trader|jarvis)\b", src, re.M)
     for w in ("authorize(", "place_order", "sendorder", "submit_order", "api_key", "apikey"):
         assert w not in src.lower(), w
+
+
+# ------------------------------------------------------------------------------------------------ Phase Q
+def phase_q_kraken():
+    w = lambda n, h, **k: {"name": n, "role": n.split("-", 1)[1], "health": h, "resident": False,  # noqa: E731
+                           "last_started_utc": "2027-01-01T03:47:01+00:00", "last_stopped_utc": None,
+                           "last_health_check_utc": "2027-01-01T03:47:01+00:00", "health_checks_passed": True,
+                           "completed": 2, "failed": 0, "reviews": 0, "last_error": None, **k}
+    row = lambda t, st, **k: {"id": t + "-id", "type": t, "state": st, "worker": "kraken-backtest",  # noqa: E731
+                              "reviewer": "kraken-audit", "attempts": 1, "updated_utc": "2027-01-01T03:48:00+00:00",
+                              "error": None, "review_reason": None, **k}
+    return kraken_doc(
+        workers=[w("kraken-audit", "ONLINE_IDLE"), w("kraken-backtest", "ONLINE_BUSY"),
+                 w("kraken-funding", "OFFLINE", last_stopped_utc="2027-01-01T03:48:09+00:00"),
+                 w("kraken-risk", "UNHEALTHY", health_checks_passed=False),
+                 w("kraken-strategy", "CRASHED"), w("kraken-supervisor", "NEVER_RAN")],
+        tasks={"counts": {"QUEUED": 1, "APPROVED": 3, "REJECTED": 1, "BLOCKED": 1}, "completed": 3,
+               "queue": [row("paper_update", "QUEUED")], "review_queue": [row("backtest", "UNDER_REVIEW")],
+               "failed_assignments": [row("validate_data", "BLOCKED", error="stale feed: 61.0 h old")],
+               "rejected_reviews": [row("risk_review", "REJECTED", review_reason="leverage above policy")],
+               "escalations": [{"task_id": "x", "task_type": "validate_data", "state": "BLOCKED",
+                                "reason": "stale feed: 61.0 h old", "at_utc": "2027-01-01T03:48:05+00:00"}]})
+
+
+def test_dashboard_distinguishes_every_worker_state_and_task_queue():
+    doc = phase_q_kraken()
+    page = dashboard.render({"kraken": doc, "nasdaq": nasdaq_doc()}, now=NOW + timedelta(hours=10))
+    for s in ("online, idle", "online, busy", "offline (not running)", "failed health check",
+              "crashed (heartbeat lost)", "never ran", "Pending and running (1)", "Review queue (1)",
+              "Failed or blocked assignments (1)", "Rejected reviews (1)", "leverage above policy",
+              "Escalations to the owner (1)", "stale feed: 61.0 h old", "All registered workers (6)",
+              "Failed assignments and rejected reviews (2)", "6 registered · 2 online · 2 failed", "failing",
+              "2 worker(s) unhealthy or crashed", "<td>2</td>"):
+        assert s in page, s
+    s = contract.worker_summary(doc)
+    assert (s["online"], s["failed"], s["resident_processes"]) == (2, 2, 0)
+
+
+def test_department_health_levels_follow_the_document():
+    assert contract.department_health(kraken_doc(data={"kind": "REAL", "issues": []}), NOW)[0] == "good"
+    assert contract.department_health(kraken_doc(), NOW)[0] == "warning"                 # data issue reported
+    assert contract.department_health(kraken_doc(emergency_stop={"engaged": True}), NOW)[0] == "critical"
+    assert contract.department_health(phase_q_kraken(), NOW)[0] == "critical"
+    old = kraken_doc(data={"kind": "REAL", "issues": []}, generated_utc=(NOW - timedelta(hours=30)).isoformat())
+    assert contract.department_health(old, NOW) == ("warning", ["status older than 26 h"])
+    feed = kraken_doc(data={"kind": "REAL", "issues": [], "symbols": {"PF_XBTUSD": {"data_age_hours": 755.6}}})
+    assert contract.department_health(feed, NOW) == ("warning", ["PF_XBTUSD market data 755.6 h old (limit 48 h)"])
+
+
+def test_nasdaq_view_shows_research_cycle_and_failed_stage():
+    d = nasdaq_doc()
+    d["research_cycle"] = {"status": "FAILED", "error": "reproduce: FAILED", "stages": [
+        {"id": "a" * 36, "stage": "validate_data", "status": "OK", "started_utc": "s", "finished_utc": "f"},
+        {"id": "b" * 36, "stage": "reproduce", "status": "FAILED", "started_utc": "s", "finished_utc": "f"}]}
+    page = dashboard.render({"nasdaq": d}, now=NOW)
+    for s in ("Research cycle (staged, independently reviewed)", "validate_data", "reproduce: FAILED",
+              "last research cycle FAILED", "Risk engine"):
+        assert s in page, s
+    assert "No research cycle has been recorded" in dashboard.render({"nasdaq": nasdaq_doc()}, now=NOW)

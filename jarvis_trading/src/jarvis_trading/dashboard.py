@@ -1,8 +1,9 @@
 """JARVIS Trading Command Centre: a static, self-contained HTML page built from department status documents.
 
 Every number on the page comes from a ``trading_status/v1`` document. Missing information is shown as missing.
-Data is labelled REAL (market data) or SIMULATED (fills, equity). Workers are shown with their last heartbeat
-and the note that they are not resident processes. Nothing on the page is "online" unless a document says so.
+Data is labelled REAL (market data) or SIMULATED (fills, equity). A worker is shown online only when its department
+reported ONLINE_IDLE or ONLINE_BUSY from a completed health check; workers are not resident processes, so a status
+written after a job shows them OFFLINE with their last run. Nothing on the page is "online" unless a document says so.
 No external resources are loaded, so it works offline and leaks nothing.
 """
 from __future__ import annotations
@@ -10,7 +11,7 @@ from __future__ import annotations
 import html
 from datetime import datetime, timezone
 
-from .contract import DEPARTMENTS, STALE_HOURS, age_hours, problems, worker_summary
+from .contract import DEPARTMENTS, STALE_HOURS, age_hours, department_health, problems, worker_summary
 
 E = html.escape
 
@@ -23,6 +24,17 @@ def _fmt(v, nd=2, pct=False):
     if isinstance(v, (int, float)):
         return f"{v * 100:.{nd}f} %" if pct else (f"{v:,.{nd}f}" if isinstance(v, float) else f"{v:,}")
     return E(str(v))
+
+
+def _ts(v) -> str:
+    """ISO time as 'YYYY-MM-DD HH:MM' (UTC) for dense tables; the full value is kept in the tooltip."""
+    if not v:
+        return _fmt(None)
+    try:
+        t = datetime.fromisoformat(str(v)).astimezone(timezone.utc)
+    except ValueError:
+        return _fmt(v)
+    return f'<span title="{E(str(v))}" class="nw">{t:%Y-%m-%d %H:%M}</span>'
 
 
 def _chip(kind: str) -> str:
@@ -93,6 +105,71 @@ def _equity_chart(books: list[dict]) -> str:
             f'{"".join(grid)}{ref}{"".join(lines)}{"".join(pts)}</svg></div><div class="tip" hidden></div></div>')
 
 
+HEALTH = {"ONLINE_IDLE": ("good", "online, idle"), "ONLINE_BUSY": ("good", "online, busy"),
+          "OFFLINE": ("neutral", "offline (not running)"), "NEVER_RAN": ("neutral", "never ran"),
+          "UNHEALTHY": ("critical", "failed health check"), "CRASHED": ("critical", "crashed (heartbeat lost)"),
+          "IDLE_RECENT": ("neutral", "legacy status: idle recently"), "BUSY": ("neutral", "legacy status: busy"),
+          "STALE": ("warning", "legacy status: stale")}
+
+
+def _health(h: str | None) -> str:
+    lvl, txt = HEALTH.get(h or "", ("warning", f"unknown ({h})"))
+    return _status(lvl, txt)
+
+
+def _dept_health(doc: dict, now: datetime) -> str:
+    lvl, why = department_health(doc, now)
+    return _status(lvl, {"good": "healthy", "warning": "attention", "critical": "failing"}[lvl]) + \
+        "".join(f'<div class="note">{E(w)}</div>' for w in why if lvl != "good")
+
+
+def _workers_table(doc: dict) -> str:
+    ws = doc.get("workers") or []
+    if not ws:
+        return f"<p class='na'>{E(doc.get('workers_note') or 'No workers registered.')}</p>"
+    rows = []
+    for w in ws:
+        st = w                                     # department health() puts completed/failed/reviews at top level
+        rows.append([E(w["name"]), E(w.get("role", "")), _health(w.get("health")),
+                     _ts(w.get("last_started_utc")), _ts(w.get("last_stopped_utc")),
+                     _ts(w.get("last_health_check_utc")),
+                     _fmt(w.get("health_checks_passed")) if "health_checks_passed" in w else _fmt(None),
+                     _fmt(st.get("completed")), _fmt(st.get("failed")), _fmt(st.get("reviews")),
+                     E((st.get("last_error") or "")[:120]) or _fmt(None)])
+    return _table(["Worker", "Role", "Health", "Last started (UTC)", "Last stopped (UTC)", "Last health check (UTC)", "Checks passed",
+                   "Completed", "Failed", "Reviews", "Last error"], rows)
+
+
+def _task_rows(rows: list[dict], why: str) -> list[list[str]]:
+    return [[E(r.get("type", "")), _fmt(r.get("state")), _fmt(r.get("worker")), _fmt(r.get("reviewer")),
+             _fmt(r.get("attempts")), _ts(r.get("updated_utc")), E(r.get(why) or r.get("error") or "") or _fmt(None)]
+            for r in rows]
+
+
+def _task_tables(doc: dict) -> str:
+    t = doc.get("tasks")
+    if not t:
+        return f"<p class='na'>{E(doc.get('tasks_note') or 'No task ledger.')}</p>"
+    c = t.get("counts") or {}
+    head = ["Task", "State", "Worker", "Reviewer", "Attempts", "Updated (UTC)", "Reason"]
+    out = _table(list(c.keys()), [[_fmt(v) for v in c.values()]])
+    for key, title, why in (("queue", "Pending and running", "error"), ("review_queue", "Review queue", "error"),
+                            ("failed_assignments", "Failed or blocked assignments", "error"),
+                            ("rejected_reviews", "Rejected reviews", "review_reason")):
+        rows = t.get(key)
+        if rows is None:
+            continue
+        out += f"<h4>{E(title)} ({len(rows)})</h4>" + (_table(head, _task_rows(rows, why)) if rows
+                                                       else "<p class='na'>None.</p>")
+    esc = t.get("escalations")
+    if esc is not None:
+        out += f"<h4>Escalations to the owner ({len(esc)})</h4>" + (_table(
+            ["Task", "State", "Reason", "At (UTC)"],
+            [[_fmt(e.get("task_type")), _fmt(e.get("state")), E(e.get("reason") or ""), _ts(e.get("at_utc"))]
+             for e in esc]) if esc else "<p class='na'>None.</p>")
+    return out
+
+
 def _common(doc: dict, now: datetime) -> str:
     age = age_hours(doc, now)
     stale = age > STALE_HOURS
@@ -103,7 +180,9 @@ def _common(doc: dict, now: datetime) -> str:
              + (_status("warning", "STALE: older than 26 h") if stale else _status("good", "fresh"))],
             ["Emergency stop", _estop(doc)],
             ["Data", f'{_chip("REAL" if "REAL" in doc["data"]["kind"].upper() else "RESEARCH")} {E(doc["data"]["kind"])}'],
-            ["Workers", f'{ws["total"]} defined, {ws["resident_processes"]} resident processes. {E(ws["note"] or "")}'],
+            ["Department health", _dept_health(doc, now)],
+            ["Workers", f'{ws["total"]} registered · {ws["online"]} online · {ws["failed"]} failed · '
+                        f'{ws["resident_processes"]} resident processes. {E(ws["note"] or "")}'],
             ["Contract check", _status("good", "valid") if not bad else _status("critical", "; ".join(bad))]]
     return _table(["", ""], rows, "kv")
 
@@ -137,14 +216,10 @@ def kraken_view(doc: dict, now: datetime) -> str:
           _fmt(pol.get("max_drawdown_limit"), 1, True), _fmt(pol.get("allow_liquidations")),
           E(", ".join(pol.get("allowed_symbols") or [])),
           f'<code>{E(str((doc.get("risk") or {}).get("policy_sha256", ""))[:16])}…</code>']]))
-    parts.append("<h3>Workers</h3><p class='note'>Workers run only inside the scheduled daily job. None is a "
-                 "resident process; health is from the last heartbeat.</p>" + _table(
-        ["Worker", "Role", "Health", "Last heartbeat (UTC)"],
-        [[E(w["name"]), E(w["role"]), _status({"IDLE_RECENT": "good", "BUSY": "good", "STALE": "warning"}.get(
-            w["health"], "neutral"), w["health"]), _fmt(w.get("last_heartbeat_utc"))] for w in doc["workers"]]))
-    t = doc.get("tasks") or {}
-    c = t.get("counts") or {}
-    parts.append("<h3>Task ledger</h3>" + _table(list(c.keys()), [[_fmt(v) for v in c.values()]]))
+    parts.append("<h3>Workers</h3><p class='note'>Workers run only inside scheduled or manual jobs and are not "
+                 "resident processes. ONLINE means the job was running and the worker had passed its health checks "
+                 "when this status was written.</p>" + _workers_table(doc))
+    parts.append("<h3>Task ledger</h3>" + _task_tables(doc))
     sy = (doc["data"].get("symbols") or {})
     parts.append(f"<h3>Market data {_chip('REAL')}</h3>" + _table(
         ["Symbol", "1h candles", "Last close (UTC)", "Gaps", "Funding records", "Last funding (UTC)", "Age (h)"],
@@ -193,8 +268,21 @@ def nasdaq_view(doc: dict, now: datetime) -> str:
     ff = d.get("forward_feed") or {}
     parts.append("<h3>Forward data</h3>" + _table(["Connected", "Note"], [[
         _status("good", "yes") if ff.get("connected") else _status("warning", "no"), E(ff.get("note", ""))]]))
+    cyc = doc.get("research_cycle")
+    parts.append("<h3>Research cycle (staged, independently reviewed)</h3>" + (
+        _table(["Stage", "Status", "Started (UTC)", "Finished (UTC)", "Stage ID"],
+               [[E(r["stage"]), _status("good" if r["status"] == "OK" else "critical", r["status"]),
+                 _fmt(r.get("started_utc")), _fmt(r.get("finished_utc")), f"<code>{E(r['id'][:8])}</code>"]
+                for r in cyc.get("stages", [])])
+        + f"<p class='note'>Cycle {E(str(cyc.get('status')))}"
+        + (f": {E(str(cyc.get('error')))}" if cyc.get("error") else "") + "</p>"
+        if cyc else "<p class='na'>No research cycle has been recorded in this status file.</p>"))
+    parts.append("<h3>Workers</h3>" + _workers_table(doc))
     parts.append(f"<h3>Research {_chip('RESEARCH')}</h3>" + _table(
         ["Study", "Tests", "Rejected", "Candidates", "Review", "Verdicts"], _research_rows(doc)))
+    rk = doc.get("risk") or {}
+    parts.append("<h3>Risk engine</h3>" + _table(["Engine", "Authority"], [[E(rk.get("engine") or "n/a"),
+                                                                           E(rk.get("authoritative") or "n/a")]]))
     rd = doc.get("readiness") or {}
     parts.append("<h3>Readiness</h3>" + _table(
         ["Candidate strategies", "Paper approved", "Live approved", "Live trading"],
@@ -223,13 +311,40 @@ def global_view(docs: dict, now: datetime, errors: dict | None = None) -> str:
             f'<p>{_estop(doc)}</p>'
             f'<p>{_status("warning", f"status {age:.1f} h old (stale)") if age > STALE_HOURS else _status("good", f"status {age:.1f} h old")}</p>'
             f'<dl><dt>Data</dt><dd>{E(doc["data"]["kind"])}</dd>'
-            f'<dt>Workers</dt><dd>{ws["total"]} defined · {ws["resident_processes"]} resident</dd>'
+            f'<dt>Health</dt><dd>{_dept_health(doc, now)}</dd>'
+            f'<dt>Workers</dt><dd>{ws["total"]} registered · {ws["online"]} online · {ws["failed"]} failed</dd>'
+            f'<dt>Tasks</dt><dd>{_queue_line(doc)}</dd>'
             f'<dt>Research verdicts</dt><dd>{rej} rejected · {cand} candidates</dd>'
             f'<dt>Paper {_chip("SIMULATED")}</dt><dd>{len(books)} book(s)'
             + (" · " + ", ".join(f'{E(b["id"])}: {_fmt(b.get("return_since_start"), 2, True)}' for b in books) if books
                else " · " + E(doc.get("paper_note") or "none")) + '</dd>'
             f'<dt>Live trading</dt><dd>{_status("critical", "PROHIBITED")}</dd></dl></section>')
-    return f'<div class="cards">{"".join(cards)}</div>'
+    allw, failed, review = [], [], []
+    for dep, doc in docs.items():
+        for w in doc.get("workers") or []:
+            allw.append([E(DEPARTMENTS[dep]), E(w["name"]), E(w.get("role", "")), _health(w.get("health")),
+                         _ts(w.get("last_stopped_utc") or w.get("last_heartbeat_utc"))])
+        t = doc.get("tasks") or {}
+        failed += [[E(DEPARTMENTS[dep])] + r for r in _task_rows((t.get("failed_assignments") or [])
+                                                                 + (t.get("rejected_reviews") or []), "review_reason")]
+        review += [[E(DEPARTMENTS[dep])] + r for r in _task_rows(t.get("review_queue") or [], "error")]
+    head = ["Department", "Task", "State", "Worker", "Reviewer", "Attempts", "Updated (UTC)", "Reason"]
+    return (f'<div class="cards">{"".join(cards)}</div>'
+            f'<h3>All registered workers ({len(allw)})</h3>'
+            + (_table(["Department", "Worker", "Role", "Health", "Last run ended (UTC)"], allw) if allw
+               else "<p class='na'>No workers reported.</p>")
+            + f"<h3>Failed assignments and rejected reviews ({len(failed)})</h3>"
+            + (_table(head, failed) if failed else "<p class='na'>None.</p>")
+            + f"<h3>Review queue ({len(review)})</h3>" + (_table(head, review) if review else "<p class='na'>None.</p>"))
+
+
+def _queue_line(doc: dict) -> str:
+    t = doc.get("tasks")
+    if not t:
+        return E(doc.get("tasks_note") or "no task ledger")
+    return (f'{len(t.get("queue") or [])} pending/running · {len(t.get("review_queue") or [])} in review · '
+            f'{t.get("completed", 0)} completed · {len(t.get("failed_assignments") or [])} failed/blocked · '
+            f'{len(t.get("rejected_reviews") or [])} rejected')
 
 
 CSS = """
@@ -243,7 +358,7 @@ h1{font-size:18px;margin:0 0 4px}h2{font-size:16px;margin:20px 0 8px}h3{font-siz
 .banner{font-weight:600;color:var(--ink)}.sub{color:var(--ink2);font-size:12px}
 nav{display:flex;gap:6px;padding:10px 20px;flex-wrap:wrap}nav button{font:inherit;padding:6px 12px;border:1px solid var(--line);
 background:var(--surf);color:var(--ink);border-radius:6px;cursor:pointer}nav button[aria-selected=true]{border-color:var(--s1);box-shadow:inset 0 -2px 0 var(--s1)}
-main{padding:0 20px 40px;max-width:1200px}section.view[hidden]{display:none}
+main{padding:0 20px 40px;max-width:1400px}h4{font-size:13px;margin:12px 0 4px}section.view[hidden]{display:none}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
 .card{background:var(--surf);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
 dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;margin:8px 0 0}dt{color:var(--ink2)}dd{margin:0}
@@ -255,7 +370,7 @@ th{color:var(--ink2);font-weight:500;font-size:12px}table.kv th{display:none}tab
 .st{display:inline-flex;align-items:center;gap:5px}.st .ic{display:inline-grid;place-items:center;width:15px;height:15px;border-radius:50%;
 font-size:10px;color:#fff}.st.good .ic{background:var(--good)}.st.warning .ic{background:var(--warn);color:#0b0b0b}
 .st.critical .ic{background:var(--crit)}.st.neutral .ic{background:var(--ink2)}
-.na{color:var(--ink2)}.note{color:var(--ink2);font-size:12px;margin:2px 0 6px}code{font-size:12px}
+.na{color:var(--ink2)}.nw{white-space:nowrap}.note{color:var(--ink2);font-size:12px;margin:2px 0 6px}code{font-size:12px}
 .chart{position:relative;max-width:760px;background:var(--surf);border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:8px}
 .chart svg{width:100%;height:auto;display:block;min-width:520px}.chart .scroll{overflow-x:auto}.grid{stroke:var(--line);stroke-width:1}.ref{stroke:var(--ink2);stroke-dasharray:3 3}
 .tick{fill:var(--ink2);font-size:11px}.ln{fill:none;stroke-width:2}.ln.s1{stroke:var(--s1)}.ln.s2{stroke:var(--s2)}

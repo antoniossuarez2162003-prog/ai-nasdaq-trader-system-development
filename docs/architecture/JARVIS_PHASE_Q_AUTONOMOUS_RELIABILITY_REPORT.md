@@ -136,7 +136,8 @@ separate process. The status document reports `workers: []` with that note, and 
 `compileall` exit 0.
 
 On the owner's PC, at commit 15437cf (before the Q9 fixes): MNQ exit 0 (414 s), Kraken exit 0, shared exit 0,
-compileall exit 0. The final-commit PC run is in section 10.
+compileall exit 0. At `b2c2116` (the final code): MNQ exit 0 (349 s), Kraken exit 0, shared exit 0, compileall exit 0. The clone was
+clean after the run. Logs are in the backup (section 10).
 
 ### Kraken research cycle (Q3): research only
 
@@ -333,8 +334,9 @@ remote.
 | 3809906 | Kraken | funding monitor scores the last S2 decision time and states why z is undefined |
 | d61283f | Shared | show the S2 z-score with its decision time or the stated reason |
 | 5517576 | NASDAQ | Q4 docs: defect root causes on real data, cycle evidence |
+| b2c2116 | docs | this report, sections 1–9 and 11–12 (the commit backed up to USB) |
 
-The final report commit and the USB record follow this table.
+One more commit follows the table: this report's section 10 (USB verification).
 
 Kraken and NASDAQ changes are in separate commits. No NASDAQ file imports or names `kraken_perps`.
 
@@ -342,7 +344,47 @@ Kraken and NASDAQ changes are in separate commits. No NASDAQ file imports or nam
 
 ## 10. USB verification
 
-Pending at this commit. It is filled in from the backup script's own verification output in the next commit.
+Destination: USB `E:\JARVIS_NASDAQ_PRESERVE\PHASE_Q_20270101`. This is a new folder; nothing existing was
+overwritten or deleted.
+
+### How the backup was made
+
+* The script (`usb_backup_phase_q.py`, copied into the backup's `scripts/`) refuses to run if the destination or
+  its staging folder already exists.
+* It copies into `PHASE_Q_20270101.INCOMPLETE`. For each file it takes the source SHA-256 before the copy, hashes
+  the copy, and hashes the source again afterwards.
+* It then re-reads every file listed in `SHA256SUMS` from the USB, checks that the folder holds no unlisted files,
+  and runs `git bundle verify` with a check of the bundle's heads.
+* It renames the folder to its final name and writes `VERIFIED.txt` only if every check passes.
+
+### What is in the backup (129 files, 2,465,941 bytes, plus `SHA256SUMS` and `MANIFEST.json`)
+
+| Folder | Files | Contents |
+|---|---|---|
+| `code/` | 2 | git bundle of `feature/kraken-perpetuals-engine` at `b2c2116` and `origin/main` at `474f849`; zip of the exact tree at `b2c2116` |
+| `docs/` | 13 | this report as of `b2c2116`, the defects root cause, the JV2 results with addendum, the autonomy policy, and `docs/studies/` (S2 reproduction, JV2 defect diagnostic, MNQ cycle stages, report and review) |
+| `evidence/nasdaq_phase_q_20270101/` | 27 | PC test JUnit files (commit 15437cf), defect diagnostic, MNQ research cycle (stage log, reproduced run, review), NASDAQ status, run log |
+| `evidence/nasdaq_final_tests_20270101/` | 4 | PC test run at `b2c2116`: MNQ exit 0 (349 s), Kraken exit 0, shared exit 0, compileall exit 0; the clone was still clean after the run |
+| `evidence/kraken_phase_q_20270101/` | 36 | first operational pass (the failed runs that exposed D6), the verified production state backup and its SHA-256 list |
+| `evidence/kraken_phase_q_20270101_b/` | 42 | second pass: logs, the five status documents, drill and state copies, inspection script |
+| `scripts/` | 5 | the PowerShell drivers and the backup script |
+
+### Verification results
+
+| Check | Result |
+|---|---|
+| Backup script (`VERIFIED.txt`, 2027-01-01 12:25:49 UTC) | 129 of 129 files verified, **0 mismatches**; `git bundle verify` OK; bundle heads `b2c2116…` (branch) and `474f849…` (`origin/main`) |
+| `SHA256SUMS` SHA-256 | `77afa87920749a8a4f344b1bf46a327c82f3cc7bc535ae5dbd527a0ae0aaff0d` |
+| Independent re-check (separate process, `usb_verify_phase_q.py`) | 129 listed, 0 missing or different; bundle cloned into a temporary folder: HEAD `b2c2116219fb…`, `git fsck --full` exit 0, 255 tracked files, identical to the 255 files in the zip; no `.INCOMPLETE` folder left behind |
+
+### Restoring and limits
+
+* **Restore:** `git clone -b feature/kraken-perpetuals-engine <bundle>`. The bundle has no `HEAD` ref, so a plain
+  clone checks nothing out. The first re-check failed for exactly that reason before the branch was named.
+* **Later commits:** the backup holds this report as of `b2c2116`, without this section. This section and any later
+  commits are on the remote branch.
+* **Not included:** raw market data, because it already has its own verified copies (the capture mirror on the same
+  USB and the MNQ preservation folders).
 
 ---
 

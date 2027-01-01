@@ -16,6 +16,13 @@ Guarantees, all enforced here rather than by worker goodwill:
 * Bounded execution: RUNNING tasks hold a lease that expires after the task's timeout; ``recover_expired`` returns
   them to QUEUED (safe retry) until ``max_attempts`` is used up, then marks them FAILED.
 * Audit: every change is an event in ``events``. SQLite triggers make that table append-only.
+* Worker lifecycle: a worker is ONLINE only after ``mark_started`` recorded passing health checks for the current
+  run; ``mark_unhealthy`` and ``mark_stopped`` record the other outcomes. All three are events (activity history).
+* Crash recovery: ``recover_orphans`` returns tasks left RUNNING/ASSIGNED by a process that died (called only while
+  holding the department process lock, so no live process can own them).
+* Bounded retries: attempts are capped by ``max_attempts``; a BLOCKED task can be requeued at most
+  ``MAX_REQUEUES`` times.
+* Messages follow the contract in ``messages.py``; receipts make processing idempotent per worker.
 """
 from __future__ import annotations
 
@@ -28,6 +35,8 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
+
+from . import messages as msgs
 
 QUEUED, ASSIGNED, RUNNING, COMPLETED = "QUEUED", "ASSIGNED", "RUNNING", "COMPLETED"
 UNDER_REVIEW, APPROVED = "UNDER_REVIEW", "APPROVED"
@@ -44,6 +53,8 @@ ALLOWED = {
     APPROVED: set(), FAILED: set(), REJECTED: set(),
 }
 MAX_JSON = 2_000_000
+MAX_REQUEUES = 2
+WORKER_STATES = ("STARTING", "IDLE", "BUSY", "STOPPED", "UNHEALTHY")
 
 
 class LedgerError(RuntimeError):
@@ -79,6 +90,8 @@ CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, at REAL NOT NULL, send
   recipient TEXT NOT NULL, task_id TEXT, kind TEXT NOT NULL, body_json TEXT NOT NULL, body_sha256 TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS workers (name TEXT PRIMARY KEY, role TEXT NOT NULL, department TEXT NOT NULL,
   task_types_json TEXT NOT NULL, registered_at REAL NOT NULL, heartbeat_at REAL, state TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS receipts (message_id TEXT NOT NULL, worker TEXT NOT NULL, at REAL NOT NULL,
+  outcome TEXT NOT NULL, PRIMARY KEY (message_id, worker));
 CREATE TRIGGER IF NOT EXISTS events_no_update BEFORE UPDATE ON events
   BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
 CREATE TRIGGER IF NOT EXISTS events_no_delete BEFORE DELETE ON events
@@ -88,6 +101,10 @@ CREATE TRIGGER IF NOT EXISTS messages_no_update BEFORE UPDATE ON messages
 CREATE TRIGGER IF NOT EXISTS messages_no_delete BEFORE DELETE ON messages
   BEGIN SELECT RAISE(ABORT, 'messages are append-only'); END;
 """
+# columns added after the first release; applied in place to existing ledgers (ALTER TABLE ADD COLUMN only)
+_MIGRATIONS = (("tasks", "priority", "INTEGER NOT NULL DEFAULT 100"),
+               ("workers", "run_id", "TEXT"), ("workers", "started_at", "REAL"), ("workers", "stopped_at", "REAL"),
+               ("workers", "health_at", "REAL"), ("workers", "health_json", "TEXT"))
 
 
 class Ledger:
@@ -101,6 +118,10 @@ class Ledger:
             if self._mem is None:
                 conn.execute("PRAGMA journal_mode=WAL")
             conn.executescript(_DDL)
+            for table, col, decl in _MIGRATIONS:
+                have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+                if col not in have:
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
         finally:
             if self._mem is None:
                 conn.close()
@@ -138,12 +159,74 @@ class Ledger:
                 self._event(db, None, name, "worker_registered", role=role, task_types=sorted(task_types))
 
     def heartbeat(self, name: str, state: str) -> None:
-        if state not in ("STARTING", "IDLE", "BUSY", "STOPPED"):
+        if state not in WORKER_STATES:
             raise ValueError(f"bad worker state {state}")
         with self._db() as db:
             if db.execute("UPDATE workers SET heartbeat_at=?,state=? WHERE name=?",
                           (self.clock(), state, name)).rowcount != 1:
                 raise LedgerError(f"unknown worker {name}")
+
+    def mark_started(self, name: str, run_id: str, health: dict) -> None:
+        """Record passing health checks; only now does the worker count as online for this run."""
+        self._lifecycle(name, run_id, health, "IDLE", "worker_started", started_at=True)
+
+    def mark_unhealthy(self, name: str, run_id: str, health: dict) -> None:
+        self._lifecycle(name, run_id, health, "UNHEALTHY", "worker_health_failed")
+
+    def mark_stopped(self, name: str, run_id: str, reason: str = "graceful shutdown") -> None:
+        with self._db() as db:
+            self._worker(db, name)
+            now = self.clock()
+            db.execute("UPDATE workers SET state='STOPPED', heartbeat_at=?, stopped_at=? WHERE name=?", (now, now, name))
+            self._event(db, None, name, "worker_stopped", run_id=run_id, reason=reason)
+
+    def note_crash(self, name: str, previous_state: str, last_heartbeat: float | None) -> None:
+        with self._db() as db:
+            self._event(db, None, name, "worker_crash_detected", previous_state=previous_state,
+                        last_heartbeat_utc=None if last_heartbeat is None else _iso(last_heartbeat))
+
+    def _lifecycle(self, name, run_id, health, state, kind, started_at=False):
+        with self._db() as db:
+            self._worker(db, name)
+            now = self.clock()
+            db.execute("UPDATE workers SET state=?, heartbeat_at=?, run_id=?, health_at=?, health_json=?"
+                       + (", started_at=?" if started_at else "") + " WHERE name=?",
+                       (state, now, run_id, now, canonical(health), *((now,) if started_at else ()), name))
+            self._event(db, None, name, kind, run_id=run_id, checks=health)
+
+    def integrity(self) -> dict:
+        """Schema facts the audit worker checks: the append-only triggers must exist."""
+        with self._db() as db:
+            trig = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='trigger'")}
+        need = {"events_no_update", "events_no_delete", "messages_no_update", "messages_no_delete"}
+        return {"append_only_triggers": sorted(trig & need), "ok": need <= trig}
+
+    def activity(self, name: str, limit: int = 50) -> list[dict]:
+        """A worker's activity history: every event it was the actor of (newest last)."""
+        with self._db() as db:
+            rows = db.execute("SELECT * FROM (SELECT * FROM events WHERE actor=? ORDER BY seq DESC LIMIT ?) "
+                              "ORDER BY seq", (name, limit)).fetchall()
+        return [{"seq": r["seq"], "at_utc": _iso(r["at"]), "task_id": r["task_id"], "kind": r["kind"],
+                 "detail": json.loads(r["detail_json"])} for r in rows]
+
+    def worker_stats(self) -> dict[str, dict]:
+        """Per worker: tasks completed and failed (from events), and the last error it reported."""
+        with self._db() as db:
+            out = {r["name"]: {"completed": 0, "failed": 0, "reviews": 0, "last_error": None}
+                   for r in db.execute("SELECT name FROM workers")}
+            for r in db.execute("SELECT actor, detail_json FROM events WHERE kind='state' ORDER BY seq"):
+                if r["actor"] not in out:
+                    continue
+                d = json.loads(r["detail_json"])
+                o = out[r["actor"]]
+                if d.get("to") == COMPLETED:
+                    o["completed"] += 1
+                elif d.get("to") in (QUEUED, FAILED, BLOCKED) and d.get("frm") == RUNNING:
+                    o["failed"] += 1
+                    o["last_error"] = d.get("last_error")
+                elif d.get("to") in (APPROVED, REJECTED) and d.get("frm") == UNDER_REVIEW:
+                    o["reviews"] += 1
+        return out
 
     def workers(self) -> list[dict]:
         with self._db() as db:
@@ -158,11 +241,11 @@ class Ledger:
     # ------------------------------------------------------------------------------------------------ tasks
     def submit(self, task_type: str, payload: dict, *, idempotency_key: str, owner_role: str, reviewer_role: str,
                created_by: str, depends_on: tuple[str, ...] = (), max_attempts: int = 3,
-               timeout_s: float = 3600.0) -> str:
+               timeout_s: float = 3600.0, priority: int = 100) -> str:
         if owner_role == reviewer_role:
             raise LedgerError("the reviewer role must differ from the owner role")
-        if not 1 <= max_attempts <= 10 or not 0 < timeout_s <= 86_400:
-            raise ValueError("max_attempts must be 1..10 and timeout_s in (0, 86400]")
+        if not 1 <= max_attempts <= 10 or not 0 < timeout_s <= 86_400 or not 0 <= priority <= 1000:
+            raise ValueError("max_attempts must be 1..10, timeout_s in (0, 86400] and priority 0..1000")
         body = canonical(payload)
         if len(body) > MAX_JSON:
             raise ValueError("payload too large")
@@ -180,10 +263,10 @@ class Ledger:
                     raise LedgerError(f"unknown dependency {dep}")
             tid, now = str(uuid.uuid4()), self.clock()
             db.execute("INSERT INTO tasks(id,idempotency_key,department,task_type,owner_role,reviewer_role,"
-                       "payload_json,payload_sha256,state,max_attempts,timeout_s,created_by,created_at,updated_at) "
-                       "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                       "payload_json,payload_sha256,state,max_attempts,timeout_s,created_by,created_at,updated_at,"
+                       "priority) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                        (tid, idempotency_key, self.department, task_type, owner_role, reviewer_role, body, digest,
-                        QUEUED, max_attempts, timeout_s, created_by, now, now))
+                        QUEUED, max_attempts, timeout_s, created_by, now, now, priority))
             for dep in depends_on:
                 db.execute("INSERT INTO dependencies VALUES(?,?)", (tid, dep))
             self._event(db, tid, created_by, "submitted", task_type=task_type, owner_role=owner_role,
@@ -277,7 +360,27 @@ class Ledger:
 
     def requeue_blocked(self, tid: str, actor: str) -> None:
         with self._db() as db:
+            n = db.execute("SELECT COUNT(*) FROM events WHERE task_id=? AND kind='state' AND detail_json LIKE ?",
+                           (tid, '%"frm":"BLOCKED"%')).fetchone()[0]
+            if n >= MAX_REQUEUES:
+                raise LedgerError(f"task {tid} was already requeued {n} times; it needs a new task, not a loop")
             self._move(db, tid, QUEUED, actor)
+
+    def recover_orphans(self, actor: str) -> list[tuple[str, str]]:
+        """Tasks left ASSIGNED or RUNNING by a process that no longer exists (caller holds the process lock).
+
+        RUNNING consumed an attempt, so it is requeued only while attempts remain; ASSIGNED never started."""
+        out = []
+        with self._db() as db:
+            for t in db.execute("SELECT * FROM tasks WHERE state IN (?,?)", (ASSIGNED, RUNNING)).fetchall():
+                if t["state"] == ASSIGNED:
+                    target = QUEUED
+                else:
+                    target = QUEUED if t["attempts"] < t["max_attempts"] else FAILED
+                self._move(db, t["id"], target, actor, last_error=f"orphaned in {t['state']} by a process that "
+                           "stopped without finishing (crash or restart)", assigned_to=None, lease_expires=None)
+                out.append((t["id"], target))
+        return out
 
     def recover_expired(self, actor: str = "supervisor") -> list[tuple[str, str]]:
         """Return RUNNING tasks whose lease expired to QUEUED (or FAILED when attempts are used up)."""
@@ -321,6 +424,12 @@ class Ledger:
                 sql, args = sql + " WHERE state=?", (state,)
             return [self._decode(r) for r in db.execute(sql + " ORDER BY created_at, id", args)]
 
+    def dependencies(self, tid: str) -> list[dict]:
+        with self._db() as db:
+            return [{"task_id": r["id"], "state": r["state"], "task_type": r["task_type"]} for r in db.execute(
+                "SELECT t.id, t.state, t.task_type FROM dependencies d JOIN tasks t ON t.id=d.depends_on "
+                "WHERE d.task_id=?", (tid,))]
+
     def counts(self) -> dict[str, int]:
         with self._db() as db:
             got = dict(db.execute("SELECT state, COUNT(*) FROM tasks GROUP BY state").fetchall())
@@ -336,7 +445,9 @@ class Ledger:
 
     # --------------------------------------------------------------------------------------------- messages
     def send(self, sender: str, recipient: str, kind: str, body: dict, task_id: str | None = None) -> dict:
-        """Store a JSON message; returns the message envelope (id, timestamps, provenance hash)."""
+        """Validate (``messages.validate``) and store a JSON message; returns the envelope with its provenance hash.
+
+        Raises ``LedgerError`` for an unknown sender and ``messages.MessageRejected`` for a contract violation."""
         enc = canonical(body)
         if len(enc) > 200_000:
             raise ValueError("message too large")
@@ -344,10 +455,41 @@ class Ledger:
                "task_id": task_id, "kind": kind, "body": body, "body_sha256": sha256_of(body),
                "department": self.department}
         with self._db() as db:
-            self._worker(db, sender)
+            s_role = self._worker(db, sender)["role"]
+            r_role = None
+            if recipient not in (msgs.OWNER, msgs.BROADCAST):
+                row = db.execute("SELECT role FROM workers WHERE name=?", (recipient,)).fetchone()
+                if row is None:
+                    raise msgs.MessageRejected(f"unknown recipient {recipient}")
+                r_role = row["role"]
+            task = None
+            if task_id is not None:
+                t = db.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
+                if t is None:
+                    raise msgs.MessageRejected(f"message names unknown task {task_id}")
+                task = dict(t)
+            msgs.validate(kind, sender, s_role, recipient, r_role, body, task)
             db.execute("INSERT INTO messages VALUES(?,?,?,?,?,?,?,?)",
                        (msg["id"], msg["at"], sender, recipient, task_id, kind, enc, msg["body_sha256"]))
         return msg
+
+    def ack(self, message_id: str, worker: str, outcome: str = "processed") -> bool:
+        """Mark a message processed by ``worker``. Returns False if it was already processed (duplicate)."""
+        with self._db() as db:
+            self._worker(db, worker)
+            if db.execute("SELECT 1 FROM messages WHERE id=?", (message_id,)).fetchone() is None:
+                raise LedgerError(f"unknown message {message_id}")
+            cur = db.execute("INSERT OR IGNORE INTO receipts VALUES(?,?,?,?)",
+                             (message_id, worker, self.clock(), outcome[:200]))
+            return cur.rowcount == 1
+
+    def inbox(self, worker: str, pending_only: bool = True) -> list[dict]:
+        """Messages addressed to ``worker`` (or broadcast) that it has not processed yet."""
+        done = set()
+        if pending_only:
+            with self._db() as db:
+                done = {r[0] for r in db.execute("SELECT message_id FROM receipts WHERE worker=?", (worker,))}
+        return [m for m in self.messages(recipient=worker) if m["id"] not in done and m["sender"] != worker]
 
     def messages(self, recipient: str | None = None, task_id: str | None = None) -> list[dict]:
         with self._db() as db:

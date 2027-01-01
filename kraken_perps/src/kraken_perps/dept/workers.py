@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import statistics
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -22,6 +23,7 @@ from . import risk as risk_mod
 from .data import Dataset, load_dataset
 from .estop import EmergencyStop
 from .ledger import APPROVED, Ledger, LedgerError, canonical, sha256_of
+from .messages import MessageRejected
 
 DAY_MS = 86_400_000
 HOUR_MS = 3_600_000
@@ -91,19 +93,77 @@ def _utc(ms: int | None) -> str | None:
     return None if ms is None else datetime.fromtimestamp(ms / 1000, timezone.utc).isoformat(timespec="minutes")
 
 
+class NotOnline(LedgerError):
+    """The worker has not passed its health checks in this run, so it accepts no work."""
+
+
 class Worker:
+    """Lifecycle: registered -> ``start`` (STARTING, health checks) -> IDLE/BUSY while online -> ``stop`` (STOPPED).
+
+    A worker is online only after ``start`` ran every health check and all of them passed; a failed check leaves it
+    UNHEALTHY and it refuses tasks. ``stop`` records a graceful shutdown. Each transition is a ledger event."""
     role = ""
     task_types: tuple[str, ...] = ()
 
     def __init__(self, name: str, ctx: DeptContext):
         self.name, self.ctx = name, ctx
+        self.run_id: str | None = None
+        self.current_task: str | None = None
+        self.online = False
+        self.last_health: dict | None = None
         ctx.ledger.register_worker(name, self.role, list(self.task_types))
 
+    # ----------------------------------------------------------------------------------------- lifecycle
+    def health_checks(self) -> dict:
+        """Every value must be ``True`` for the worker to go online. Subclasses add role-specific checks."""
+        rows = {w["name"]: w for w in self.ctx.ledger.workers()}
+        est = self.ctx.estop.status()
+        checks = {"registered_with_role": rows.get(self.name, {}).get("role") == self.role,
+                  "emergency_stop_readable": isinstance(est.get("engaged"), bool)}
+        checks.update(self.role_checks())
+        return checks
+
+    def role_checks(self) -> dict:
+        return {}
+
+    def start(self, run_id: str) -> bool:
+        led = self.ctx.ledger
+        self.run_id, self.online = run_id, False
+        led.heartbeat(self.name, "STARTING")
+        try:
+            checks = self.health_checks()
+        except Exception as e:  # noqa: BLE001 - a crashing check is a failed check, never a pass
+            checks = {"health_check_raised": f"{type(e).__name__}: {e}"}
+        self.last_health = checks
+        if checks and all(v is True for v in checks.values()):
+            led.mark_started(self.name, run_id, checks)
+            self.online = True
+        else:
+            led.mark_unhealthy(self.name, run_id, checks)
+        return self.online
+
+    def stop(self, reason: str = "graceful shutdown") -> None:
+        if self.run_id is not None:
+            self.ctx.ledger.mark_stopped(self.name, self.run_id, reason)
+        self.online = False
+
+    def _probe_dir(self, d: Path) -> bool:
+        d.mkdir(parents=True, exist_ok=True)
+        probe = d / f".health_probe_{self.name}"
+        probe.write_text("ok")
+        ok = probe.read_text() == "ok"
+        probe.unlink()
+        return ok
+
+    # -------------------------------------------------------------------------------------------- work
     def run_task(self, tid: str) -> str:
         """Run one assigned task to COMPLETED / QUEUED (retry) / FAILED / BLOCKED. Returns the new state."""
+        if not self.online:
+            raise NotOnline(f"{self.name} is not online (health checks not passed in this run)")
         led = self.ctx.ledger
         led.heartbeat(self.name, "BUSY")
         task = led.start(tid, self.name)
+        self.current_task = tid
         try:
             if self.ctx.estop.is_engaged() and task["task_type"] not in ("validate_data", "publish"):
                 raise Blocked("emergency stop engaged")
@@ -112,7 +172,7 @@ class Worker:
             state = "COMPLETED"
         except Blocked as e:
             state = led.fail(tid, self.name, f"BLOCKED: {e}", block=True)
-        except (PermanentError, LedgerError) as e:
+        except (PermanentError, LedgerError, MessageRejected) as e:   # contract violations are never retried
             state = led.fail(tid, self.name, f"{type(e).__name__}: {e}", retryable=False)
         except Exception as e:  # noqa: BLE001 - transient: bounded retry by the ledger
             state = led.fail(tid, self.name, f"{type(e).__name__}: {e}", retryable=True)
@@ -126,6 +186,10 @@ class Worker:
 # ----------------------------------------------------------------------------------------- 1. market data
 class MarketDataWorker(Worker):
     role, task_types = "market_data", ("validate_data",)
+
+    def role_checks(self):
+        d = self.ctx.data_root
+        return {"capture_root_readable": d.is_dir() and os.access(d, os.R_OK)}
 
     def handle(self, task_type, p):
         out, issues, blocking = {}, [], []
@@ -170,16 +234,27 @@ class MarketDataWorker(Worker):
                 "fee_schedule": d.fees.name, "fingerprint": d.fingerprint, "runs": d.runs,
                 "data_age_hours": round((self.ctx.clock() * 1000 - last) / HOUR_MS, 1),
             }
+        max_age = p.get("max_age_hours")
+        if max_age is not None:                 # forward monitoring only; historical research windows have no limit
+            for sym, v in out.items():
+                if v["data_age_hours"] > max_age:
+                    blocking.append(f"{sym}: feed stale - last candle {v['data_age_hours']} h old (limit {max_age} h)")
         result = {"symbols": out, "issues": issues, "blocking": blocking,
                   "fingerprints": {s: v["fingerprint"] for s, v in out.items()}}
         if blocking:
-            self.ctx.ledger.send(self.name, "kraken-supervisor", "data_quality_blocking", {"blocking": blocking})
+            self.ctx.ledger.send(self.name, "kraken-supervisor", "error_report",
+                                 {"task_id": self.current_task, "error": "data quality blocking",
+                                  "blocking": blocking}, self.current_task)
             raise Blocked("; ".join(blocking))
         return result
 
 
 # --------------------------------------------------------------------------------------------- 2. funding
 class FundingWorker(Worker):
+    def role_checks(self):
+        d = self.ctx.data_root
+        return {"capture_root_readable": d.is_dir() and os.access(d, os.R_OK)}
+
     role, task_types = "funding", ("analyse_funding", "monitor_funding")
 
     def handle(self, task_type, p):
@@ -235,6 +310,11 @@ class FundingWorker(Worker):
 
 # ------------------------------------------------------------------------------------ 3. strategy research
 class StrategyResearchWorker(Worker):
+    def role_checks(self):
+        digest = file_sha(Path(s2.__file__))
+        return {"state_dir_writable": self._probe_dir(self.ctx.state_dir),
+                "rules_module_hashable": len(digest) == 64}
+
     role, task_types = "strategy", ("propose_hypotheses", "preregister")
 
     def handle(self, task_type, p):
@@ -288,6 +368,11 @@ def run_test(d: Dataset, rule: str, start: int, end: int, costs: dict, limits: R
 
 
 class BacktestWorker(Worker):
+    def role_checks(self):
+        got = holm({"a": 0.01, "b": 0.04, "c": 0.03})
+        exp = {"a": 0.03, "c": 0.06, "b": 0.06}
+        return {"holm_selftest": all(abs(got[k] - exp[k]) < 1e-12 for k in exp)}
+
     role, task_types = "backtest", ("backtest", "paper_update")
 
     def handle(self, task_type, p):
@@ -329,6 +414,15 @@ class BacktestWorker(Worker):
 
 # ------------------------------------------------------------------------------------------------ 5. risk
 class RiskWorker(Worker):
+    def role_checks(self):
+        try:
+            risk_mod.KrakenRiskPolicy(max_leverage=2.0)
+            refused = False
+        except ValueError:
+            refused = True
+        return {"policy_leverage_at_most_1x": risk_mod.POLICY.max_leverage <= 1.0,
+                "policy_refuses_leverage_above_ceiling": refused, "policy_hash": len(risk_mod.POLICY.sha256) == 64}
+
     role, task_types = "risk", ("risk_review",)
 
     def handle(self, task_type, p):
@@ -350,6 +444,9 @@ class RiskWorker(Worker):
 
 # ----------------------------------------------------------------------------------------------- 6. audit
 class AuditWorker(Worker):
+    def role_checks(self):
+        return {"ledger_append_only": self.ctx.ledger.integrity()["ok"]}
+
     """Independent methodology audit, and the designated reviewer of every other worker's output."""
     role, task_types = "audit", ("audit",)
 
@@ -454,6 +551,13 @@ class SupervisorWorker(Worker):
                              "templates_unmodified", "data_fingerprints_match", "independent_recomputation",
                              "no_lookahead_in_decisions", "verdicts_follow_preregistered_criteria",
                              "risk_policy_hash_current", "no_profitability_claim")
+
+    def role_checks(self):
+        owner = {tt: cls.role for cls in WORKER_CLASSES for tt in cls.task_types}
+        return {"ledger_append_only": self.ctx.ledger.integrity()["ok"],
+                "no_self_review_route": all(owner[tt] != rv for tt, rv in REVIEWER.items()),
+                "supervisor_never_reviews_research": all(rv != "supervisor" for tt, rv in REVIEWER.items()
+                                                         if tt != "audit")}
 
     def review_task(self, task: dict) -> tuple[bool, dict]:
         if task["task_type"] != "audit":

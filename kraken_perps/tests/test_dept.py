@@ -323,16 +323,19 @@ def synthetic_dataset(spec, symbol, seed):
 
 @pytest.fixture
 def dept(tmp_path, spec):
+    (tmp_path / "data").mkdir()
     dep = KrakenDepartment(tmp_path / "data", tmp_path / "state", clock=Clock(1_830_000_000.0))
     for i, sym in enumerate(("PF_XBTUSD", "PF_ETHUSD")):
         dep.ctx._cache[(sym, "1h")] = synthetic_dataset(spec, sym, i + 7)
-    return dep
+    yield dep
+    dep.shutdown()
 
 
 def test_seven_workers_registered(dept):
     roles = sorted(w["role"] for w in dept.ledger.workers())
     assert roles == sorted(["market_data", "funding", "strategy", "backtest", "risk", "audit", "supervisor"])
-    assert all(h["health"] == "NEVER_RAN" for h in dept.health())
+    # workers are online only because each passed its health checks in this run
+    assert all(h["health"] == "ONLINE_IDLE" and h["health_checks_passed"] for h in dept.health())
 
 
 def test_research_loop_end_to_end(dept):
@@ -350,8 +353,10 @@ def test_research_loop_end_to_end(dept):
     # re-running reuses approved stages and writes nothing new
     again = dept.research_cycle("TEST_STUDY")
     assert again["stages"] == r["stages"] and sum(dept.ledger.counts().values()) == 8
-    assert len(dept.ledger.messages()) >= 24
-    assert {h["health"] for h in dept.health()} == {"IDLE_RECENT"}
+    # 3 contract messages per stage, minus the 3 the supervisor no longer sends to itself (publish assignment,
+    # audit review request and result)
+    assert len(dept.ledger.messages()) == 21
+    assert {h["health"] for h in dept.health()} == {"ONLINE_IDLE"}
 
 
 def test_preregistration_is_write_once_and_tamper_detected(dept):
@@ -389,7 +394,13 @@ def test_data_gap_in_window_blocks(dept):
     assert out["stopped"] == "GAP:validate_data" and out["state"] == BLOCKED
 
 
+def at_data_end(dept):
+    """Put the department clock one hour after the synthetic data ends, so the feed is fresh for the daily job."""
+    dept.ctx.clock.t = _ms("2026-08-02") / 1000 + 3600
+
+
 def test_paper_books(dept, tmp_path):
+    at_data_end(dept)
     books = [{"id": "BENCH_XBT", "kind": "benchmark_long", "symbol": "PF_XBTUSD", "start_utc": "2026-07-01",
               "fraction": 0.5}]
     out = dept.daily(books, day="2026-08-02")
@@ -409,10 +420,12 @@ def test_paper_books(dept, tmp_path):
 
 def test_status_contract_reports_only_real_state(dept, tmp_path):
     from kraken_perps.dept.status import build_status
+    at_data_end(dept)
     st = build_status(dept, tmp_path / "data")
     assert st["schema"] == "trading_status/v1" and st["paper"] is None and st["funding"] is None
     assert st["capture"]["days_captured"] == 0 and st["capture"]["usb_verified_days"] is None
-    assert len(st["workers"]) == 7 and all(w["health"] == "NEVER_RAN" for w in st["workers"])
+    assert len(st["workers"]) == 7 and all(w["health"] == "ONLINE_IDLE" and w["resident"] is False
+                                           for w in st["workers"])
     dept.daily([{"id": "B", "kind": "benchmark_long", "symbol": "PF_ETHUSD", "start_utc": "2026-07-01",
                  "fraction": 0.5}], day="2026-08-02")
     st = build_status(dept, tmp_path / "data")
@@ -422,8 +435,23 @@ def test_status_contract_reports_only_real_state(dept, tmp_path):
     health = {w["name"]: w["health"] for w in st["workers"]}
     # every worker that acted in the daily job (including the reviewer and the supervisor) shows a heartbeat;
     # the research-only workers that did not act stay NEVER_RAN
-    for name in ("kraken-market-data", "kraken-funding", "kraken-backtest", "kraken-audit", "kraken-supervisor"):
-        assert health[name] == "IDLE_RECENT", name
-    for name in ("kraken-strategy", "kraken-risk"):
-        assert health[name] == "NEVER_RAN", name
+    assert set(health.values()) == {"ONLINE_IDLE"}
+    stats = {w["name"]: w for w in st["workers"]}
+    # activity history: the workers that acted in the daily job show completed tasks or reviews
+    for name in ("kraken-market-data", "kraken-funding", "kraken-backtest"):
+        assert stats[name]["completed"] == 1, name
+    assert stats["kraken-audit"]["reviews"] == 3 and stats["kraken-strategy"]["completed"] == 0
+    dept.shutdown()
+    st = build_status(dept, tmp_path / "data")
+    assert {w["health"] for w in st["workers"]} == {"OFFLINE"} and not any(w["online"] for w in st["workers"])
     json.dumps(st)
+
+
+def test_stale_feed_blocks_daily_job_and_paper_books_do_not_update(dept):
+    # the fixture clock is 2027-12-31; the synthetic feed ends 2026-08-02, far beyond the 48 h limit
+    out = dept.daily([{"id": "B", "kind": "benchmark_long", "symbol": "PF_ETHUSD", "start_utc": "2026-07-01",
+                       "fraction": 0.5}], day="2027-12-31")
+    assert out["validate_data"]["stopped"] == BLOCKED and "feed stale" in out["validate_data"]["error"]
+    assert "paper_update" not in out
+    assert any(m["kind"] == "error_report" for m in dept.ledger.messages())
+    assert any(m["kind"] == "escalation" for m in dept.ledger.messages())

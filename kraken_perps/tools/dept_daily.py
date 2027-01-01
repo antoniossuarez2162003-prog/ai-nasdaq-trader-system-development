@@ -47,12 +47,19 @@ def main(argv=None) -> int:
 
     rc = 0
     try:
-        dept = KrakenDepartment(a.data, a.state, a.jarvis_db)
-        out = dept.daily(BOOKS)
-        for k, v in out.items():
-            say(f"{k}: {v if isinstance(v, (str, dict)) else v}")
-            if isinstance(v, dict) and "stopped" in v:
-                rc = 1
+        dept = KrakenDepartment(a.data, a.state, a.jarvis_db)   # takes the process lock, starts the 7 workers
+        try:
+            started = {w["name"]: w["health"] for w in dept.health()}
+            say(f"run {dept.run_id}: workers {started}; recovered orphans {dept.recovered}")
+            out = dept.daily(BOOKS)
+            for k, v in out.items():
+                say(f"{k}: {v if isinstance(v, (str, dict)) else v}")
+                if isinstance(v, dict) and "stopped" in v:
+                    rc = 1
+            sched = dept.scheduler.run()                           # escalate anything that failed or stalled
+            say(f"supervisor: escalations={sched['escalations']} stalled={len(sched['stalled'])}")
+        finally:
+            dept.shutdown()                                        # workers STOPPED before status: no false online
         status = build_status(dept, a.data, a.mirror)
         a.status_out.parent.mkdir(parents=True, exist_ok=True)
         tmp = a.status_out.with_suffix(".tmp")

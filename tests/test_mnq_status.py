@@ -31,3 +31,23 @@ def test_status_reads_jv2_run(tmp_path):
     assert jv2["verdicts"] == {"H15": "REJECTED", "H16": "CANDIDATE"} and jv2["candidates"] == 1
     assert d["readiness"]["candidate_strategies"] == 1 and d["readiness"]["paper_approved"] is False
     assert d["audits"] == [{"study_id": "JV2_H15_H19", "passed": True}]
+
+
+def test_status_reads_research_cycle_from_its_own_log(tmp_path):
+    import sys
+    sys.path.insert(0, str(ROOT / "tools"))
+    import mnq_research_cycle as mc
+    cyc = mc.Cycle(tmp_path)
+    cyc.stage("validate_data", lambda: {"N_SAMPLE_2025": {"window": ["a", "b"], "checks": {"utc": True},
+                                                           "partial_session_dates": 17}}, {})
+    try:
+        cyc.stage("reproduce", lambda: {"_status": "FAILED"}, {})
+    except mc.StageFailed:
+        pass
+    (tmp_path / "cycle_summary.json").write_text(json.dumps({"status": "FAILED", "error": "reproduce: FAILED"}))
+    d = ms.build(None, None, cycle=tmp_path)
+    rc = d["research_cycle"]
+    assert rc["status"] == "FAILED" and [s["stage"] for s in rc["stages"]] == ["validate_data", "reproduce"]
+    assert rc["data_checked"]["N_SAMPLE_2025"]["partial_session_dates"] == 17
+    assert ms.build(None, None, cycle=tmp_path / "nope")["research_cycle"]["status"] == "MISSING"
+    assert ms.build(None, None)["research_cycle"] is None

@@ -1,7 +1,7 @@
 """Write the NASDAQ (MNQ) department status document (``trading_status/v1``) for the shared Command Centre.
 
 Usage:  python tools/mnq_status.py --root <original project root> --out <status json>
-                                   [--jv2-run <run dir with jv2_results.json>]
+                                   [--jv2-run <run dir with jv2_results.json>] [--cycle <mnq_research_cycle out dir>]
 
 Every field is read from the registry, the data files, research result files or the repository. Nothing is
 estimated. MNQ has no resident worker processes and no running paper session, and the document says so instead of
@@ -63,7 +63,26 @@ def research(jv2_run: Path | None) -> list[dict]:
     return out
 
 
-def build(root: Path | None, jv2_run: Path | None, now: datetime | None = None) -> dict:
+def research_cycle(cycle: Path | None) -> dict | None:
+    """The last MNQ research cycle, read from its own stage log (tools/mnq_research_cycle.py). None if not given."""
+    if cycle is None:
+        return None
+    summ = cycle / "cycle_summary.json"
+    log = cycle / "stages.jsonl"
+    if not summ.exists() or not log.exists():
+        return {"status": "MISSING", "error": f"no cycle_summary.json or stages.jsonl in {cycle.name}", "stages": []}
+    s = json.loads(summ.read_text(encoding="utf-8"))
+    recs = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
+    val = next((r for r in recs if r["stage"] == "validate_data" and r["status"] == "OK"), None)
+    return {"status": s["status"], "error": s.get("error"), "finished_utc": recs[-1]["finished_utc"] if recs else None,
+            "stages": [{k: r.get(k) for k in ("id", "stage", "status", "started_utc", "finished_utc",
+                                              "outputs_sha256")} for r in recs],
+            "data_checked": None if val is None else {
+                k: {"window": v["window"], "checks": v["checks"], "partial_session_dates": v["partial_session_dates"]}
+                for k, v in val["outputs"].items()}}
+
+
+def build(root: Path | None, jv2_run: Path | None, now: datetime | None = None, cycle: Path | None = None) -> dict:
     now = now or datetime.now(timezone.utc)
     rc = [f.name for f in RiskConfig.__dataclass_fields__.values()]
     res = research(jv2_run)
@@ -79,6 +98,7 @@ def build(root: Path | None, jv2_run: Path | None, now: datetime | None = None) 
                  "config_fields": rc, "authoritative": "deterministic engine; AI cannot override"},
         "workers": [],
         "workers_note": "MNQ has no resident worker processes; research runs are started manually and reviewed",
+        "research_cycle": research_cycle(cycle),
         "tasks": None,
         "tasks_note": "MNQ research is tracked by registration commits and result files, not a task ledger",
         "data": {"kind": "REAL historical MNQ 1-minute exports (research only; consumed samples)",
@@ -101,9 +121,10 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", type=Path, default=None)
     ap.add_argument("--jv2-run", type=Path, default=None)
+    ap.add_argument("--cycle", type=Path, default=None)
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args(argv)
-    doc = build(a.root, a.jv2_run)
+    doc = build(a.root, a.jv2_run, cycle=a.cycle)
     a.out.parent.mkdir(parents=True, exist_ok=True)
     tmp = a.out.with_suffix(".tmp")
     tmp.write_text(json.dumps(doc, indent=1), encoding="utf-8")

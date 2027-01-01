@@ -428,3 +428,148 @@ def render(docs: dict, now: datetime | None = None, errors: dict | None = None) 
             f'<footer>Static page. It does not update itself and shows only what the status files contain. '
             f'Department workers run only during scheduled or manual jobs.</footer>'
             f'<script>{JS}</script></body></html>')
+
+
+# ------------------------------------------------------------------------------------------- Unified Research HQ
+HQ_STATUS = {"ONLINE": "good", "IDLE": "good", "BUSY": "good", "OFFLINE": "neutral", "ERROR": "critical",
+             "RECOVERING": "warning"}
+TASK_LEVEL = {"APPROVED": "good", "COMPLETED": "neutral", "UNDER_REVIEW": "neutral", "RUNNING": "neutral",
+              "ASSIGNED": "neutral", "QUEUED": "neutral", "REJECTED": "critical", "FAILED": "critical",
+              "BLOCKED": "warning", "CANCELLED": "warning"}
+
+
+def _hq_tasks_table(rows: list[dict]) -> str:
+    if not rows:
+        return "<p class='na'>None.</p>"
+    return _table(["Task", "Department", "State", "Worker", "Reviewer", "Attempts", "Started (UTC)", "Duration",
+                   "Reason / review"],
+                  [[E(t["type"]), E(t["department"]), _status(TASK_LEVEL.get(t["state"], "neutral"), t["state"]),
+                    _fmt(t["owner"]), _fmt(t["reviewer"]), f'{t["attempts"]}/{t["max_attempts"]}',
+                    _ts(t["started_utc"]), _fmt(None) if t["duration_s"] is None else f'{t["duration_s"]:.0f} s',
+                    E((t["error"] or "; ".join((t.get("review") or {}).get("reasons") or []) or "")[:220])
+                    or _fmt(None)] for t in rows])
+
+
+def _hq_dept_panel(hq: dict, dep: str) -> str:
+    """HQ tasks of one department in the latest daily cycle, and its blockers."""
+    cyc = hq.get("last_cycle") or {}
+    rows = [t for t in cyc.get("tasks") or [] if t["department"] == dep]
+    block = [t for t in rows if t["state"] in ("BLOCKED", "FAILED", "REJECTED", "CANCELLED")]
+    ws = [w for w in hq.get("registry") or [] if w["department"] == dep]
+    return (f'<h3>Research HQ: latest daily cycle {E(cyc.get("id") or "none")} '
+            f'({E(cyc.get("status") or "n/a")})</h3>' + _hq_tasks_table(rows)
+            + f"<h4>Blockers ({len(block)})</h4>"
+            + (("<ul>" + "".join(f'<li>{E(t["type"])}: {E(t["state"])}: {E((t["error"] or "")[:300])}</li>'
+                                 for t in block) + "</ul>") if block else "<p class='na'>None.</p>")
+            + f"<h4>Registered in the HQ ({len(ws)})</h4>"
+            + _table(["Worker", "Kind", "Status", "Last heartbeat (UTC)", "Last success"],
+                     [[E(w["name"]), E(w["kind"]), _status(HQ_STATUS.get(w["status"], "neutral"), w["status"]),
+                       _ts(w["last_heartbeat_utc"]), _fmt(w["last_success_utc"])] for w in ws]))
+
+
+def hq_operations_view(hq: dict, now: datetime) -> str:
+    rs, tc = hq["registry_summary"], hq["tasks"]["counts"]
+    est = hq.get("emergency_stop") or {}
+    sup = hq.get("supervisor") or {}
+    lj = hq.get("last_job") or {}
+    cyc = hq.get("last_cycle") or {}
+    active = sum(tc.get(s, 0) for s in ("QUEUED", "ASSIGNED", "RUNNING"))
+    pend = len(hq["approvals"]["pending"])
+    integ = hq.get("store_integrity") or {}
+    age = (now - datetime.fromisoformat(hq["generated_utc"])).total_seconds() / 3600
+    kv = [["Mode", E(hq["mode"])],
+          ["Status generated", f'{_ts(hq["generated_utc"])} ({age:.1f} h ago) '
+           + (_status("warning", "STALE: older than 26 h") if age > STALE_HOURS else _status("good", "fresh"))],
+          ["Emergency stop", _status("critical", "ENGAGED: " + "; ".join(
+              k for k in ("hq_stop", "jarvis") if (est.get(k) or {}).get("engaged"))) if est.get("engaged")
+           else _status("good", "not engaged (HQ file, department stop files and JARVIS checked)")],
+          ["Workers", f'{rs["total"]} registered ({rs["process_workers"]} HQ processes, {rs["mirrored"]} mirrored '
+                      f'Kraken workers, {rs["external_agents"]} external AI agents) · {rs["online"]} online · '
+                      f'{rs["offline"]} offline · {rs["error"]} error · {rs["recovering"]} recovering'],
+          ["Tasks", f'{active} active · {tc.get("APPROVED", 0)} approved · {tc.get("COMPLETED", 0) + tc.get("UNDER_REVIEW", 0)}'
+                    f' pending review · {tc.get("FAILED", 0)} failed · {tc.get("BLOCKED", 0)} blocked · '
+                    f'{tc.get("REJECTED", 0)} rejected · {tc.get("CANCELLED", 0)} cancelled'],
+          ["Approvals pending", _status("warning", f"{pend} waiting for the owner") if pend else _status("good", "none")],
+          ["Supervisor", (_status(HQ_STATUS.get(sup.get("status"), "neutral"), sup.get("status") or "n/a")
+                          + f' · last heartbeat {_ts(sup.get("last_heartbeat_utc"))}') if sup else _fmt(None)],
+          ["Last daily cycle", (f'{E(cyc.get("id"))}: ' + _status("good" if cyc.get("status") == "COMPLETED" else
+                                                                  "warning", cyc.get("status") or "n/a")
+                                + f' · finished {_ts(cyc.get("finished_utc"))}') if cyc else _fmt(None)],
+          ["Last HQ job", (_status("good", "exit 0") if lj.get("exit_code") == 0 else
+                           _status("warning", f"exit {lj.get('exit_code')}")) + f' · {_ts(lj.get("finished_utc"))}'
+           + (f' · {E(lj["error"])}' if lj.get("error") else "") if lj else _fmt(None)],
+          ["Scheduled department jobs", "<br>".join(
+              f'{E(k)}: ' + (E(v["error"]) if "error" in v else
+                             (_status("good", "exit 0") if (v.get("last_job") or {}).get("exit_code") == 0 else
+                              _status("warning", f'exit {(v.get("last_job") or {}).get("exit_code")}'))
+                             + f' · {_ts((v.get("last_job") or {}).get("finished_utc"))}')
+              for k, v in (hq.get("scheduled_runs") or {}).items()) or _fmt(None)],
+          ["Task store", _status("good", "append-only audit intact") if integ.get("ok") else
+           _status("critical", "integrity problem")],
+          ["Live trading", _status("critical", "PROHIBITED")]]
+    reg = _table(["Worker", "Department", "Kind", "Status", "Last heartbeat (UTC)", "Current task", "Task running",
+                  "Last success", "Last error", "Checks", "Restarts / recovery"],
+                 [[E(w["name"]), E(w["department"]), E(w["kind"]),
+                   _status(HQ_STATUS.get(w["status"], "neutral"), w["status"]), _ts(w["last_heartbeat_utc"]),
+                   E(w["current_task"]["type"]) if w["current_task"] else _fmt(None),
+                   _fmt(None) if w["task_duration_s"] is None else f'{w["task_duration_s"]:.0f} s',
+                   (E(w["last_success_task"] or "")[:12] + " " + _ts(w["last_success_utc"])) if w["last_success_task"]
+                   else _fmt(None), E((w["last_error"] or "")[:140]) or _fmt(None),
+                   _fmt(w["health_checks_passed"]), f'{w["restarts"] or 0}'
+                   + (f' · {E(w["recovery_status"])}' if w["recovery_status"] else "")] for w in hq["registry"]])
+    ai = hq.get("ai_collaboration") or {}
+    ai_rows = [[E(i["agent"]), _status("good", "connected") if i["connected"] else _status("neutral", "not connected"),
+                E(i["mode"]), E(i["note"])] for i in ai.get("integrations") or []]
+    appr = hq["approvals"]["pending"]
+    esc = hq.get("escalations") or []
+    return (_table(["", ""], kv, "kv")
+            + f'<h3>Worker registry ({rs["total"]})</h3>' + reg
+            + f'<p class="note">{E(hq.get("resident_note") or "")}</p>'
+            + f'<h3>Active tasks ({len(hq["tasks"]["active"])})</h3>' + _hq_tasks_table(hq["tasks"]["active"])
+            + f'<h3>Pending review ({len(hq["tasks"]["pending_review"])})</h3>'
+            + _hq_tasks_table(hq["tasks"]["pending_review"])
+            + f'<h3>Latest daily cycle {E(cyc.get("id") or "")}</h3>' + _hq_tasks_table(cyc.get("tasks") or [])
+            + f'<h3>Failed, blocked or rejected ({len(hq["tasks"]["failed_or_blocked"])})</h3>'
+            + _hq_tasks_table(hq["tasks"]["failed_or_blocked"])
+            + f"<h3>Approval inbox ({len(appr)})</h3>"
+            + (_table(["ID", "Action", "Summary", "Requested by", "Requested (UTC)", "Confirm with"],
+                      [[E(a["id"]), E(a["action"]), E(a["summary"]), E(a["requested_by"]), _ts(a["created_utc"]),
+                        f'<code>{E(a["args_sha"][:12])}</code>'] for a in appr])
+               if appr else "<p class='na'>Nothing waiting.</p>")
+            + f"<h3>Escalations to the owner ({len(esc)})</h3>"
+            + (_table(["At (UTC)", "Task", "State", "Reason"],
+                      [[_ts(e.get("at_utc")), _fmt(e.get("type")), _fmt(e.get("state")), E(str(e.get("reason") or ""))]
+                       for e in esc]) if esc else "<p class='na'>None.</p>")
+            + "<h3>ChatGPT and Claude collaboration</h3>" + _table(["Agent", "Integration", "Mode", "Note"], ai_rows)
+            + f'<h4>AI tasks ({len(ai.get("tasks") or [])})</h4>' + _hq_tasks_table(ai.get("tasks") or []))
+
+
+def render_hq(hq: dict, docs: dict, now: datetime | None = None, errors: dict | None = None) -> str:
+    """Unified Research HQ page: JARVIS OPERATIONS from ``hq_status/v1`` plus the department views (unchanged) with
+    each department's HQ tasks and blockers. ``render()`` (the existing Command Centre) is not modified."""
+    now = now or datetime.now(timezone.utc)
+    views = [("ops", "JARVIS OPERATIONS", hq_operations_view(hq, now)),
+             ("nasdaq", "AI NASDAQ TRADER", (nasdaq_view(docs["nasdaq"], now) if "nasdaq" in docs else
+                                             _status("warning", (errors or {}).get("nasdaq") or "no status document"))
+              + _hq_dept_panel(hq, "nasdaq")),
+             ("kraken", "KRAKEN PERPETUALS", (kraken_view(docs["kraken"], now) if "kraken" in docs else
+                                              _status("warning", (errors or {}).get("kraken") or "no status document"))
+              + _hq_dept_panel(hq, "kraken")),
+             ("global", "Department overview", global_view(docs, now, errors))]
+    nav = "".join(f'<button data-v="{v}" aria-selected="{str(i == 0).lower()}">{E(t)}</button>'
+                  for i, (v, t, _) in enumerate(views))
+    body = "".join(f'<section class="view" id="{v}"{"" if i == 0 else " hidden"}><h2>{E(t)}</h2>{c}</section>'
+                   for i, (v, t, c) in enumerate(views))
+    src = f"HQ status {hq.get('generated_utc')}; " + ("; ".join(f"{DEPARTMENTS[k]} status {d.get('generated_utc')}"
+                                                              for k, d in docs.items()) or "no department status")
+    return (f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
+            f'<meta name="viewport" content="width=device-width,initial-scale=1">'
+            f'<title>JARVIS Research HQ</title><style>{CSS}</style></head><body>'
+            f'<header><h1>JARVIS Research HQ</h1>'
+            f'<div class="banner">Research and paper simulation only. No live trading. No exchange or broker account is connected.</div>'
+            f'<div class="sub">Page built {now:%Y-%m-%d %H:%M} UTC from: {E(src)}.<br>'
+            f'{_chip("REAL")} market data · {_chip("SIMULATED")} fills and equity · {_chip("RESEARCH")} study results</div></header>'
+            f'<nav>{nav}</nav><main>{body}</main>'
+            f'<footer>Static page built from the HQ task store and the department status files; it does not update '
+            f'itself. HQ and department workers run only during a daily cycle or a manual run.</footer>'
+            f'<script>{JS}</script></body></html>')

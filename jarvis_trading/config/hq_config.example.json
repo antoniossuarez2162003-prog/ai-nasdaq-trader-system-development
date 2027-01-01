@@ -1,0 +1,31 @@
+{
+ "_comment": "Research HQ configuration (example). Relative paths are resolved against this file's folder. No keys, no accounts: the HQ reads public market data through the Kraken department's own tools and the owner's MNQ exports. jarvis_db is opened read-only (emergency stop only) and is never written.",
+ "state_dir": "C:/JARVIS_RESEARCH_HQ/state",
+ "status_out": "C:/JARVIS_RESEARCH_HQ/status/hq_status.json",
+ "command_centre_out": "C:/JARVIS_RESEARCH_HQ/status/research_hq.html",
+ "jarvis_db": "C:/JARVIS_WORKSPACE/JARVIS_V2/data/jarvis.db",
+ "department_stop_files": [],
+ "timing": {"hb_interval": 5, "lease_s": 60, "hb_timeout": 45, "poll": 1, "role_grace_s": 120},
+ "kraken": {
+  "python": "C:/Path/To/Python313/python.exe",
+  "kraken_dir": "C:/JARVIS_RESEARCH_HQ/repo/kraken_perps",
+  "capture_root": "C:/Path/To/KRAKEN_PERPS/capture",
+  "mirror": "E:/KRAKEN_PERPS_CAPTURE",
+  "dept_state": "C:/JARVIS_RESEARCH_HQ/kraken_dept_state",
+  "status_out": "C:/JARVIS_RESEARCH_HQ/status/kraken_status.json",
+  "study_data": "C:/Path/To/S2_study_snapshot",
+  "published_s2": "C:/JARVIS_RESEARCH_HQ/repo/docs/studies/S2_RESULTS_20261231.json",
+  "max_age_h": 48
+ },
+ "nasdaq": {
+  "python": "C:/Path/To/unified_trader/.venv/Scripts/python.exe",
+  "repo": "C:/JARVIS_RESEARCH_HQ/repo",
+  "phase_n_root": "C:/Path/To/AI_NASDAQ_TRADER_RECOVERED",
+  "published_run": "C:/Path/To/NASDAQ_JV2/runs/jv2_20261231",
+  "registration": "60c138a",
+  "status_out": "C:/JARVIS_RESEARCH_HQ/status/nasdaq_status.json",
+  "export_inbox": null
+ },
+ "scheduled_status": {"KrakenPerpsDeptDaily": "C:/Path/To/KRAKEN_PERPS/status/kraken_status.json"},
+ "ai": {"chatgpt": {"mode": "manual"}, "claude": {"mode": "manual"}}
+}

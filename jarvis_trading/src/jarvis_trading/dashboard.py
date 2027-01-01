@@ -181,6 +181,10 @@ def _common(doc: dict, now: datetime) -> str:
             ["Emergency stop", _estop(doc)],
             ["Data", f'{_chip("REAL" if "REAL" in doc["data"]["kind"].upper() else "RESEARCH")} {E(doc["data"]["kind"])}'],
             ["Department health", _dept_health(doc, now)],
+            *([["Last job", (_status("good", "completed (exit 0)") if lj.get("exit_code") == 0 else
+                             _status("warning", f"exit {lj.get('exit_code')}")) + f" · run {E(str(lj.get('run_id')))}"
+                + f" · finished {_ts(lj.get('finished_utc'))}" + (f" · {E(lj['error'])}" if lj.get("error") else "")]]
+              if (lj := doc.get("last_job")) else []),
             ["Workers", f'{ws["total"]} registered · {ws["online"]} online · {ws["failed"]} failed · '
                         f'{ws["resident_processes"]} resident processes. {E(ws["note"] or "")}'],
             ["Contract check", _status("good", "valid") if not bad else _status("critical", "; ".join(bad))]]

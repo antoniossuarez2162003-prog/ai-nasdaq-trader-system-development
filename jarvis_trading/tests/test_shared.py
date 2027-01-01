@@ -282,3 +282,13 @@ def test_nasdaq_view_shows_research_cycle_and_failed_stage():
               "last research cycle FAILED", "Risk engine"):
         assert s in page, s
     assert "No research cycle has been recorded" in dashboard.render({"nasdaq": nasdaq_doc()}, now=NOW)
+
+
+def test_failed_last_job_is_shown_and_lowers_health():
+    d = kraken_doc(data={"kind": "REAL", "issues": []},
+                   last_job={"run_id": "r1", "exit_code": 1, "error": "LedgerError: x", "finished_utc": NOW.isoformat()})
+    assert contract.department_health(d, NOW) == ("warning", ["last job exit 1: LedgerError: x"])
+    page = dashboard.render({"kraken": d}, now=NOW)
+    assert "exit 1" in page and "LedgerError: x" in page
+    ok = kraken_doc(last_job={"run_id": "r2", "exit_code": 0, "error": None, "finished_utc": NOW.isoformat()})
+    assert "completed (exit 0)" in dashboard.render({"kraken": ok}, now=NOW)

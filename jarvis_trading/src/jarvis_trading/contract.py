@@ -86,6 +86,9 @@ def department_health(doc: dict, now: datetime | None = None) -> tuple[str, list
         warn.append(f"{len(t['failed_assignments'])} failed or blocked assignment(s)")
     if t.get("rejected_reviews"):
         warn.append(f"{len(t['rejected_reviews'])} rejected review(s)")
+    lj = doc.get("last_job") or {}
+    if lj and lj.get("exit_code") not in (0, None):
+        warn.append(f"last job exit {lj.get('exit_code')}" + (f": {lj['error']}" if lj.get("error") else ""))
     cyc = doc.get("research_cycle") or {}
     if cyc and cyc.get("status") != "COMPLETED":
         warn.append(f"last research cycle {cyc.get('status')}")

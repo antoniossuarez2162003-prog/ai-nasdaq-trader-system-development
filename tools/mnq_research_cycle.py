@@ -107,6 +107,7 @@ def main(argv=None) -> int:
     if a.out.exists():
         raise SystemExit(f"{a.out} exists; results are never overwritten")
     a.out.mkdir(parents=True)
+    os.environ["PHASE_N_OUT"] = str(a.out / "phase_n_scratch")  # phase_n_runs creates this on import; keep it in out
     import phase_n_runs as pn
     from nasdaq_trader.intelligence.setup import explain_at
     from nasdaq_trader.research.breakdown import h19_window_diagnostics, vol_regime_labels

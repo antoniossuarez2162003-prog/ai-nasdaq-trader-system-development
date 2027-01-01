@@ -18,9 +18,10 @@ HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE / "tools"))
 sys.path.insert(0, str(HERE / "src"))
 
+import os  # noqa: E402
+
 import pandas as pd  # noqa: E402
 
-import phase_n_runs as pn  # noqa: E402
 from nasdaq_trader.research.breakdown import breakdown, h19_window_diagnostics  # noqa: E402
 from nasdaq_trader.research.hypotheses import Ctx  # noqa: E402
 from nasdaq_trader.research.hypotheses_jv2 import REGISTRY_JV2, h19_daily_trend_regime  # noqa: E402
@@ -35,6 +36,8 @@ def sha(p: Path) -> str:
 def main(run: Path, out: Path) -> int:
     if out.exists():
         raise SystemExit(f"{out} exists; results are never overwritten")
+    os.environ["PHASE_N_OUT"] = str(out / "phase_n_scratch")   # phase_n_runs creates this on import; keep it in out
+    import phase_n_runs as pn
     original = run / "jv2_results.json"
     before = sha(original)
     res = {"original_results_sha256": before, "samples": {}, "note": "diagnostic only; no decision uses this"}
@@ -54,7 +57,7 @@ def main(run: Path, out: Path) -> int:
         res["samples"][s] = {"dataset_sha256": prov.sha256, "h19": diag, "vol_breakdown_corrected": vb}
     if sha(original) != before:
         raise SystemExit("original results changed during the run - refusing to write")
-    out.mkdir(parents=True)
+    out.mkdir(parents=True, exist_ok=True)
     (out / "jv2_defect_diag.json").write_text(json.dumps(res, indent=1, default=str), encoding="utf-8")
     print(json.dumps({s: {"partial_dates": len(v["h19"]["partial_dates"]),
                           "dates_with_20_day_mean": v["h19"]["dates_with_20_day_mean"],

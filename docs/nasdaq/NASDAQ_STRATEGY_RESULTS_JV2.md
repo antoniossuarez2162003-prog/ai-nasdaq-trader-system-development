@@ -95,3 +95,20 @@ Neither affects any verdict.
   The existing paper infrastructure can still record forward data and benchmarks.
 * Every new MNQ idea needs **new data** (forward capture of contracts after the holdout) and its own
   registration. These samples are exhausted for discovery.
+
+---
+
+## Addendum, 2027-01-01 (Phase Q4)
+
+The text above is preserved as written. Both recorded defects have been investigated on the real data, without
+changing H19, the run tool or the published results (hash `ce6293ad…`, verified before and after). The full
+account is in `docs/nasdaq/NASDAQ_JV2_DEFECTS_ROOT_CAUSE.md`.
+
+* **H19, 2025:** the cause is H19's handling of non-full-RTH dates (strategy logic), triggered by the 2025 file's
+  calendar. It is not warm-up. The 17 partial dates are 4 exchange holidays and early closes, 11 stray weekend bars
+  in the export, and the 2 partial first and last file days. The diagnosis above ("weekend and holiday trading
+  dates") was right but incomplete.
+* **Volatility breakdown:** fixed in a new library function. The corrected, descriptive-only labels were computed
+  from the preserved trade files. Signs flip between samples, so there is no conditional edge.
+* **Reproduction:** the staged MNQ research cycle reproduced this run exactly (10/10 trade files byte-identical),
+  and the independent review accepted it again. Verdicts are unchanged: H15–H19 REJECTED.

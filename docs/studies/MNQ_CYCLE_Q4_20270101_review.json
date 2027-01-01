@@ -1,0 +1,40 @@
+{
+ "reviewer": "tools/jv2_mnq_review.py (deterministic; not the detector author's run tool)",
+ "registration_commit": "60c138a",
+ "results_sha256": "462abe6464d9e2551f2668e928514674cff8de2289007e5e1f1984841120e0da",
+ "checks": {
+  "registered_before_run": {
+   "ok": true,
+   "registration": "2026-12-31 17:53:52+00:00",
+   "results_written": "2027-01-01 11:55:08.157929182+00:00"
+  },
+  "code_hashes_match_registration": {
+   "ok": true,
+   "mismatches": {}
+  },
+  "trades_inside_windows_no_holdout": {
+   "ok": true,
+   "violations": []
+  },
+  "statistics_recomputed": {
+   "ok": true,
+   "mismatches": []
+  },
+  "verdicts_follow_rule": {
+   "ok": true,
+   "mismatches": []
+  },
+  "no_unearned_candidate": {
+   "ok": true
+  }
+ },
+ "review_outcome": "RUN ACCEPTED AS VALID EVIDENCE",
+ "strategy_approval": "none (a review never approves a strategy)",
+ "verdicts": {
+  "H15": "REJECTED - did not pass the pre-registered rule in both samples",
+  "H16": "REJECTED - did not pass the pre-registered rule in both samples",
+  "H17": "REJECTED - did not pass the pre-registered rule in both samples",
+  "H18": "REJECTED - did not pass the pre-registered rule in both samples",
+  "H19": "REJECTED - did not pass the pre-registered rule in both samples"
+ }
+}

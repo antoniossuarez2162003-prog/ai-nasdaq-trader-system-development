@@ -1,0 +1,55 @@
+{
+ "cycle": "MNQ research cycle (Phase Q4)",
+ "published_utc": "2027-01-01T11:55:11+00:00",
+ "stages": [
+  {
+   "id": "3a827258-6f88-4d5b-a319-36eacdc2e6c6",
+   "stage": "validate_data",
+   "status": "OK",
+   "started_utc": "2027-01-01T11:53:30+00:00",
+   "finished_utc": "2027-01-01T11:53:32+00:00",
+   "outputs_sha256": "218746dd5961df297f2729acd2345b26a901f72e491db09f085ea4d0ef4be906"
+  },
+  {
+   "id": "f9027df8-e723-4547-a969-802b376adece",
+   "stage": "regime",
+   "status": "OK",
+   "started_utc": "2027-01-01T11:53:32+00:00",
+   "finished_utc": "2027-01-01T11:53:32+00:00",
+   "outputs_sha256": "34f03052c64384c3e5c8cd7d975cb16b201d8af98ae46a1434721e29afea90ac"
+  },
+  {
+   "id": "901f6394-ebb6-4555-953e-e76bc8e17b04",
+   "stage": "structure_ict",
+   "status": "OK",
+   "started_utc": "2027-01-01T11:53:32+00:00",
+   "finished_utc": "2027-01-01T11:54:50+00:00",
+   "outputs_sha256": "40c916d256f9095613feb28ccf5a3210bafd8425e9c6ac1c7d872e7030d04e01"
+  },
+  {
+   "id": "7dfddacd-eda1-49aa-af23-27164564c2f1",
+   "stage": "backtest",
+   "status": "OK",
+   "started_utc": "2027-01-01T11:54:50+00:00",
+   "finished_utc": "2027-01-01T11:55:08+00:00",
+   "outputs_sha256": "9411e0aac7bd93692f879f3c3e8af12cb65f08cc093d5efeb8a6c8d4e605a15e"
+  },
+  {
+   "id": "460b6cd0-9ed2-4cd1-b01a-31a443641861",
+   "stage": "reproduce",
+   "status": "OK",
+   "started_utc": "2027-01-01T11:55:08+00:00",
+   "finished_utc": "2027-01-01T11:55:08+00:00",
+   "outputs_sha256": "9011802389d336cf36fc0862273e458ab9fe3ef84642c97ea6cd49d3a0c6d7b2"
+  },
+  {
+   "id": "6a53769e-9fc2-4f57-9537-90311c3adad6",
+   "stage": "independent_review",
+   "status": "OK",
+   "started_utc": "2027-01-01T11:55:08+00:00",
+   "finished_utc": "2027-01-01T11:55:11+00:00",
+   "outputs_sha256": "237b8f51fc7ad94ded009d340acc191000729d1b801a727904994e5ffb8c0f9c"
+  }
+ ],
+ "statement": "Research only. H15-H19 remain REJECTED; nothing here authorizes paper or live trading."
+}

@@ -37,6 +37,7 @@ SYMBOLS = ("PF_XBTUSD", "PF_ETHUSD")
 STAGES = ("validate_data", "analyse_funding", "propose_hypotheses", "preregister", "backtest", "risk_review",
           "audit", "publish")
 DAILY_MAX_DATA_AGE_H = 48        # the daily job refuses to update paper books on data older than this
+DAILY_KEY_VERSION = "v2"         # bump when a daily task's payload contract changes
 HEARTBEAT_TIMEOUT_S = 900       # a non-stopped worker silent for longer than this is reported CRASHED
 
 
@@ -164,11 +165,14 @@ class KrakenDepartment:
     def daily(self, books: list[dict], day: str | None = None) -> dict:
         day = day or datetime.fromtimestamp(self.clock(), timezone.utc).date().isoformat()
         out = {"day": day}
+        # Keys carry the payload contract version. Phase Q added max_age_hours to validate_data; reusing the v1 key
+        # on a day the old code already ran would (rightly) be refused by the ledger as a changed payload.
+        v = DAILY_KEY_VERSION
         for key, tt, payload in (
-                (f"daily:{day}:validate_data", "validate_data", {"symbols": list(SYMBOLS), "interval": "1h",
+                (f"daily:{v}:{day}:validate_data", "validate_data", {"symbols": list(SYMBOLS), "interval": "1h",
                                                                   "max_age_hours": DAILY_MAX_DATA_AGE_H}),
-                (f"daily:{day}:monitor_funding", "monitor_funding", {"symbols": list(SYMBOLS)}),
-                (f"daily:{day}:paper_update", "paper_update", {"books": books})):
+                (f"daily:{v}:{day}:monitor_funding", "monitor_funding", {"symbols": list(SYMBOLS)}),
+                (f"daily:{v}:{day}:paper_update", "paper_update", {"books": books})):
             try:
                 out[tt] = self.run_stage(key, tt, payload,
                                          (out["validate_data"],) if tt == "paper_update" else ())

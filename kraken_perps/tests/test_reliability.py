@@ -426,3 +426,90 @@ def test_legacy_ledger_schema_migrates_in_place(tmp_path, spec):
     assert len(legacy) == 1 and "legacy record" in legacy[0]["detail"]["previous_state"]
     assert d.ledger.integrity()["ok"]
     d.shutdown()
+
+
+def test_daily_runs_on_a_day_the_pre_phase_q_code_already_ran(tmp_path, spec):
+    """Found by the Q9 operational test on the owner's PC: the 03:47 run (old code) had created
+    daily:<day>:validate_data without max_age_hours, and the new payload under the same key was refused."""
+    d = make(tmp_path, spec, Clock(_ms("2026-08-02") / 1000 + 3600))
+    d.ledger.submit("validate_data", {"symbols": ["PF_XBTUSD", "PF_ETHUSD"], "interval": "1h"},
+                    idempotency_key="daily:2026-08-02:validate_data", owner_role="market_data",
+                    reviewer_role="audit", created_by="kraken-supervisor")
+    with pytest.raises(LedgerError, match="different payload"):      # the guard itself stays strict
+        d.ledger.submit("validate_data", {"symbols": ["PF_XBTUSD"]}, idempotency_key="daily:2026-08-02:validate_data",
+                        owner_role="market_data", reviewer_role="audit", created_by="kraken-supervisor")
+    out = d.daily([], day="2026-08-02")
+    assert d.ledger.task(out["validate_data"])["state"] == APPROVED
+    assert d.ledger.task(out["validate_data"])["idempotency_key"] == "daily:v2:2026-08-02:validate_data"
+    d.shutdown()
+
+
+def _dept_daily():
+    import importlib.util
+    from pathlib import Path
+    p = Path(__file__).resolve().parent.parent / "tools" / "dept_daily.py"
+    sp = importlib.util.spec_from_file_location("dept_daily_under_test", p)
+    mod = importlib.util.module_from_spec(sp)
+    sp.loader.exec_module(mod)
+    return mod
+
+
+def test_daily_job_writes_status_even_when_the_job_fails(tmp_path, monkeypatch):
+    mod = _dept_daily()
+
+    def boom(self, books, day=None):
+        raise LedgerError("simulated failure inside the daily job")
+
+    monkeypatch.setattr(KrakenDepartment, "daily", boom)
+    (tmp_path / "data").mkdir()
+    out = tmp_path / "status.json"
+    rc = mod.main(["--data", str(tmp_path / "data"), "--state", str(tmp_path / "state"), "--status-out", str(out)])
+    st = json.loads(out.read_text())
+    assert rc == 1 and st["last_job"]["exit_code"] == 1 and "simulated failure" in st["last_job"]["error"]
+    assert all(w["health"] == "OFFLINE" for w in st["workers"])          # shut down, not left "online"
+    assert "FAILED: LedgerError" in (tmp_path / "state" / "dept_daily.log").read_text()
+
+
+def test_daily_job_refused_by_lock_leaves_the_other_runs_status_alone(tmp_path):
+    mod = _dept_daily()
+    (tmp_path / "data").mkdir()
+    out = tmp_path / "status.json"
+    holder = KrakenDepartment(tmp_path / "data", tmp_path / "state")
+    try:
+        rc = mod.main(["--data", str(tmp_path / "data"), "--state", str(tmp_path / "state"), "--status-out", str(out)])
+    finally:
+        holder.shutdown()
+    assert rc == 1 and not out.exists()
+    assert "DepartmentBusy" in (tmp_path / "state" / "dept_daily.log").read_text()
+
+
+def test_crash_drill_refuses_without_marker_and_real_abrupt_death_is_recovered(tmp_path):
+    """A real process dies with os._exit mid-task (no cleanup). The next run detects the crash and recovers."""
+    import subprocess
+    import sys
+    from pathlib import Path
+    tool = Path(__file__).resolve().parent.parent / "tools" / "crash_drill.py"
+    (tmp_path / "data").mkdir()
+    state = tmp_path / "state"
+    state.mkdir()
+    args = [sys.executable, "-I", str(tool), "--data", str(tmp_path / "data"), "--state", str(state)]
+    p = subprocess.run(args, capture_output=True, text=True)
+    assert p.returncode != 0 and "refused" in p.stderr + p.stdout          # never on a state without the marker
+    (state / "THIS_IS_A_DRILL_COPY").write_text("drill")
+    p = subprocess.run(args, capture_output=True, text=True)
+    assert p.returncode == 9, p.stderr
+    info = json.loads(p.stdout.strip().splitlines()[-1])
+    assert info["state"] == "RUNNING"
+    d = KrakenDepartment(tmp_path / "data", state)                          # lock is free: the holder is dead
+    try:
+        assert d.recovered == [(info["task_id"], QUEUED)]
+        crashes = [e for e in d.ledger.events() if e["kind"] == "worker_crash_detected"]
+        assert {e["actor"] for e in crashes} >= {"kraken-market-data"} and len(crashes) == 7
+        out = d.daily([])                                                   # same key: resumes, never duplicates
+        assert out["validate_data"]["stopped"] == BLOCKED                  # blocked stage, reported
+        keys = [t["idempotency_key"] for t in d.ledger.tasks()]
+        assert keys.count(info["key"]) == 1
+        t = d.ledger.task(info["task_id"])
+        assert t["attempts"] == 2 and t["state"] == BLOCKED                 # empty capture dir: blocked, visible
+    finally:
+        d.shutdown()

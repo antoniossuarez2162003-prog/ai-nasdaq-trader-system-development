@@ -235,7 +235,7 @@ def test_worker_process_crash_is_recovered(env):
         t = s.tasks("type='mnq.backtest' AND state='RUNNING'")
         if t:
             pid = s.worker("nasdaq-backtest")["pid"]
-            os.kill(pid, signal.SIGKILL)
+            os.kill(pid, getattr(signal, "SIGKILL", signal.SIGTERM))   # TerminateProcess on Windows
             killed = pid
         s.close()
     out, _ = proc.communicate(timeout=180)

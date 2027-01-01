@@ -513,3 +513,23 @@ def test_crash_drill_refuses_without_marker_and_real_abrupt_death_is_recovered(t
         assert t["attempts"] == 2 and t["state"] == BLOCKED                 # empty capture dir: blocked, visible
     finally:
         d.shutdown()
+
+
+def test_funding_monitor_reports_z_at_the_last_decision_or_why_not(tmp_path, spec):
+    """The old monitor evaluated the NEXT midnight, which the frozen S2 rule can almost never score with data
+    captured today; the dashboard then blamed 'stale funding'. It now scores the last decision time and says why
+    when the frozen rule leaves z undefined."""
+    from kraken_perps.dept.workers import FundingWorker
+    from kraken_perps.research import s2
+    d = make(tmp_path, spec, Clock(_ms("2026-08-02") / 1000 + 3600))
+    out = d.daily([], day="2026-08-02")
+    fu = d.ledger.task(out["monitor_funding"])["result"]["symbols"]
+    for sym, v in fu.items():
+        fi = s2.FundingIndex(d.ctx.dataset(sym).funding)
+        t = _ms(v["z_decision_utc"][:10])
+        assert v["z_decision_utc"] <= v["latest_utc"] and v["z_at_last_decision"] == s2.zscore(fi, t)
+        assert (v["z_note"] is None) == (v["z_at_last_decision"] is not None)
+        assert "z_at_next_decision" not in v
+    fi = s2.FundingIndex(d.ctx.dataset("PF_XBTUSD").funding[:10])
+    assert "fewer than 24" in FundingWorker._z_note(fi, fi.t[-1])
+    d.shutdown()

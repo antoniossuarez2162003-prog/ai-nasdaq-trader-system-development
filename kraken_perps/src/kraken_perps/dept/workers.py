@@ -299,13 +299,28 @@ class FundingWorker(Worker):
             fund = self.ctx.dataset(sym).funding
             fi = s2.FundingIndex(fund)
             last = fund[-1]
-            t_next = (last.time_ms // DAY_MS + 1) * DAY_MS
+            # The frozen S2 rule decides at 00:00 UTC and needs funding within 2 h before that time. Evaluating the
+            # NEXT midnight with data captured now is almost always undefined (that funding does not exist yet), so
+            # report the most recent decision time the captured data can support, and say why when z is undefined.
+            t_dec = last.time_ms // DAY_MS * DAY_MS
+            z = s2.zscore(fi, t_dec)
             day = [f.relative for f in fund if f.time_ms > last.time_ms - DAY_MS]
             out[sym] = {"latest_utc": _utc(last.time_ms), "latest_relative": last.relative,
                         "latest_annualised": last.relative * 24 * 365, "mean_24h": statistics.fmean(day),
-                        "z_at_next_decision": s2.zscore(fi, t_next)}
+                        "z_decision_utc": _utc(t_dec), "z_at_last_decision": z,
+                        "z_note": None if z is not None else self._z_note(fi, t_dec)}
         return {"monitoring_only": True, "note": "forward data; never used to generate or tune hypotheses",
                 "symbols": out}
+
+    @staticmethod
+    def _z_note(fi, t_ms) -> str:
+        """Why s2.zscore is undefined at t_ms (mirrors its guards; s2 itself is frozen and not changed)."""
+        k = fi.before(t_ms)
+        if k < 24:
+            return "fewer than 24 funding records before the decision time"
+        if fi.t[k - 1] < t_ms - 2 * 3600_000 or fi.t[k - 24] < t_ms - 30 * 3600_000:
+            return "no funding in the 2 h before the decision time, or the last 24 records span more than 30 h"
+        return "30-day baseline has a day with fewer than 20 funding records (gaps), or zero spread"
 
 
 # ------------------------------------------------------------------------------------ 3. strategy research

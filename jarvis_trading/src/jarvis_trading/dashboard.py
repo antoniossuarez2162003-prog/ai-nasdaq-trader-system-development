@@ -238,10 +238,9 @@ def kraken_view(doc: dict, now: datetime) -> str:
           _fmt(cap.get("usb_verified_days")) if cap.get("usb_verified_days") is not None else E(cap.get("usb_note") or "n/a")]]))
     fu = doc.get("funding") or {}
     parts.append(f"<h3>Funding {_chip('REAL')}</h3>" + _table(
-        ["Symbol", "Latest (annualised)", "Latest (UTC)", "z at next decision"],
-        [[E(s), _fmt(v.get("latest_annualised"), 2, True), _fmt(v.get("latest_utc")),
-          _fmt(v.get("z_at_next_decision")) if v.get("z_at_next_decision") is not None
-          else '<span class="na">n/a (funding data stale)</span>'] for s, v in fu.items()]))
+        ["Symbol", "Latest (annualised)", "Latest (UTC)", "S2 z-score", "Decision time (UTC)"],
+        [[E(s), _fmt(v.get("latest_annualised"), 2, True), _ts(v.get("latest_utc")), _z(v), _ts(v.get("z_decision_utc"))]
+         for s, v in fu.items()]))
     books = doc.get("paper") or []
     parts.append(f"<h3>Paper books {_chip('SIMULATED')}</h3><p class='note'>Simulated fills on real prices. "
                  "Benchmarks are not strategies.</p>" + _equity_chart(books) + _table(
@@ -340,6 +339,14 @@ def global_view(docs: dict, now: datetime, errors: dict | None = None) -> str:
             + f"<h3>Failed assignments and rejected reviews ({len(failed)})</h3>"
             + (_table(head, failed) if failed else "<p class='na'>None.</p>")
             + f"<h3>Review queue ({len(review)})</h3>" + (_table(head, review) if review else "<p class='na'>None.</p>"))
+
+
+def _z(v: dict) -> str:
+    """S2 z-score with the department's stated reason when undefined (older documents: next-decision value)."""
+    z = v.get("z_at_last_decision", v.get("z_at_next_decision"))
+    if z is not None:
+        return _fmt(z)
+    return f'<span class="na">n/a ({E(v.get("z_note") or "not computable from the captured funding")})</span>'
 
 
 def _queue_line(doc: dict) -> str:

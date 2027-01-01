@@ -187,7 +187,7 @@ def test_dashboard_shows_real_and_simulated_labels_and_no_fake_online():
     page = dashboard.render({"kraken": kraken_doc(), "nasdaq": nasdaq_doc()}, now=NOW)
     for s in ("Global overview", "AI NASDAQ TRADER", "KRAKEN PERPETUALS", "No live trading", "SIMULATED", "REAL",
               "0 resident", "not a resident process", "latched: DAILY_LOSS_LIMIT 2.0%", "PROHIBITED", "locked",
-              "n/a (funding data stale)", "MNQ has no resident worker processes"):
+              "n/a (not computable from the captured funding)", "MNQ has no resident worker processes"):
         assert s in page, s
     assert "0 online" in page                             # counted from reported health only
     assert not re.search(r"(?i)online, (idle|busy)|\blive now\b|\bconnected to (kraken|broker)\b", page)
@@ -292,3 +292,15 @@ def test_failed_last_job_is_shown_and_lowers_health():
     assert "exit 1" in page and "LedgerError: x" in page
     ok = kraken_doc(last_job={"run_id": "r2", "exit_code": 0, "error": None, "finished_utc": NOW.isoformat()})
     assert "completed (exit 0)" in dashboard.render({"kraken": ok}, now=NOW)
+
+
+def test_funding_z_shows_value_or_the_departments_reason():
+    d = kraken_doc(funding={"PF_XBTUSD": {"latest_annualised": 0.1, "latest_utc": "2027-01-01T01:00:00+00:00",
+                                          "z_decision_utc": "2027-01-01T00:00:00+00:00", "z_at_last_decision": 1.234,
+                                          "z_note": None},
+                            "PF_ETHUSD": {"latest_annualised": 0.1, "latest_utc": "2027-01-01T01:00:00+00:00",
+                                          "z_decision_utc": "2027-01-01T00:00:00+00:00", "z_at_last_decision": None,
+                                          "z_note": "30-day baseline has a day with fewer than 20 funding records"}})
+    page = dashboard.render({"kraken": d}, now=NOW)
+    assert "1.23" in page and "n/a (30-day baseline has a day with fewer than 20 funding records)" in page
+    assert "funding data stale" not in page

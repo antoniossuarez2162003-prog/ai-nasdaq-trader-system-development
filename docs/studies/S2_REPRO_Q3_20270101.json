@@ -1,0 +1,390 @@
+{
+ "completed": true,
+ "stopped": null,
+ "state": null,
+ "error": null,
+ "workers_at_start": {
+  "kraken-audit": "ONLINE_IDLE",
+  "kraken-backtest": "ONLINE_IDLE",
+  "kraken-funding": "ONLINE_IDLE",
+  "kraken-market-data": "ONLINE_IDLE",
+  "kraken-risk": "ONLINE_IDLE",
+  "kraken-strategy": "ONLINE_IDLE",
+  "kraken-supervisor": "ONLINE_IDLE"
+ },
+ "stages": {
+  "validate_data": {
+   "task_id": "84db97c8-f7c4-40fb-ab1e-d795bd7b4663",
+   "state": "APPROVED",
+   "worker": "kraken-market-data",
+   "reviewer": "kraken-audit",
+   "attempts": 1,
+   "result_sha256": "7b1b59b882a9f11bb237d0b0f1a85e7449200bb08cdfe878ea4ccdea4f03a597",
+   "events": 6
+  },
+  "analyse_funding": {
+   "task_id": "a2a5061f-0a64-4e2f-916d-4b5f2e62530b",
+   "state": "APPROVED",
+   "worker": "kraken-funding",
+   "reviewer": "kraken-audit",
+   "attempts": 1,
+   "result_sha256": "f91be3f555895714f535652dfa3dce33d1b91d8a9537d2f1271fd5e6e9dfbdbc",
+   "events": 6
+  },
+  "propose_hypotheses": {
+   "task_id": "50d4308e-3904-4264-828f-f6b001a23868",
+   "state": "APPROVED",
+   "worker": "kraken-strategy",
+   "reviewer": "kraken-audit",
+   "attempts": 1,
+   "result_sha256": "bc17018fbcb203a7e231833beb7808342321837e467817299f748126dcb05708",
+   "events": 6
+  },
+  "preregister": {
+   "task_id": "cc2456f0-dfc2-43fb-bf1c-ac0b05562a05",
+   "state": "APPROVED",
+   "worker": "kraken-strategy",
+   "reviewer": "kraken-audit",
+   "attempts": 1,
+   "result_sha256": "5f79ee5e676186100e8937510e54f7302e35af66cb9d3445ed01ef60ded9feda",
+   "events": 6
+  },
+  "backtest": {
+   "task_id": "e9f6d457-af38-4301-8395-5cc76cb48b0c",
+   "state": "APPROVED",
+   "worker": "kraken-backtest",
+   "reviewer": "kraken-audit",
+   "attempts": 1,
+   "result_sha256": "4c6ef732440934a6005a8cea18deb49a524e07ffe46ac84f53d38c31d2761b1a",
+   "events": 6
+  },
+  "risk_review": {
+   "task_id": "a65bfe64-3227-4618-838e-cb9dea50a39d",
+   "state": "APPROVED",
+   "worker": "kraken-risk",
+   "reviewer": "kraken-audit",
+   "attempts": 1,
+   "result_sha256": "deb400c5f8594d101c063a37ebebf7c06c17dd1a07b76a1659e5c64a66404a16",
+   "events": 6
+  },
+  "audit": {
+   "task_id": "e77c524f-d155-46cf-af3b-ee2357ed3ae4",
+   "state": "APPROVED",
+   "worker": "kraken-audit",
+   "reviewer": "kraken-supervisor",
+   "attempts": 1,
+   "result_sha256": "6921c1d441136adeb80bdcb8f27d010ccc1c8eb5b18984cb8b395cf00805bbc5",
+   "events": 6
+  },
+  "publish": {
+   "task_id": "812ab85b-0cb6-42e8-a52c-1b29abc38a8c",
+   "state": "APPROVED",
+   "worker": "kraken-supervisor",
+   "reviewer": "kraken-audit",
+   "attempts": 1,
+   "result_sha256": "4c9c925b315202f3e5775d3670bef9ec47265d07452db5428c2bfa34d238705b",
+   "events": 6
+  }
+ },
+ "messages": 21,
+ "worker_stats": {
+  "kraken-audit": {
+   "completed": 1,
+   "failed": 0,
+   "reviews": 7,
+   "last_error": null
+  },
+  "kraken-backtest": {
+   "completed": 1,
+   "failed": 0,
+   "reviews": 0,
+   "last_error": null
+  },
+  "kraken-funding": {
+   "completed": 1,
+   "failed": 0,
+   "reviews": 0,
+   "last_error": null
+  },
+  "kraken-market-data": {
+   "completed": 1,
+   "failed": 0,
+   "reviews": 0,
+   "last_error": null
+  },
+  "kraken-risk": {
+   "completed": 1,
+   "failed": 0,
+   "reviews": 0,
+   "last_error": null
+  },
+  "kraken-strategy": {
+   "completed": 2,
+   "failed": 0,
+   "reviews": 0,
+   "last_error": null
+  },
+  "kraken-supervisor": {
+   "completed": 1,
+   "failed": 0,
+   "reviews": 1,
+   "last_error": null
+  }
+ },
+ "audit_passed": true,
+ "eligible_for_paper": [],
+ "comparison": {
+  "S2_FZ_FADE:PF_ETHUSD": {
+   "verdict": {
+    "published": "REJECTED",
+    "reproduced": "REJECTED",
+    "match": true
+   },
+   "active_days": {
+    "published": 17,
+    "reproduced": 17,
+    "match": true
+   },
+   "net_return_base": {
+    "published": 0.020032112522075485,
+    "reproduced": 0.020032112522075485,
+    "match": true
+   },
+   "net_return_stress": {
+    "published": 0.018071115772233526,
+    "reproduced": 0.018071115772233526,
+    "match": true
+   },
+   "sharpe_base": {
+    "published": 0.2833150623364054,
+    "reproduced": 0.2833150623364054,
+    "match": true
+   },
+   "p_raw": {
+    "published": 0.40785921407859216,
+    "reproduced": 0.40785921407859216,
+    "match": true
+   },
+   "p_holm": {
+    "published": 1.0,
+    "reproduced": 1.0,
+    "match": true
+   },
+   "max_drawdown": {
+    "published": 0.1215905082344656,
+    "reproduced": 0.1215905082344656,
+    "match": true
+   },
+   "fees": {
+    "published": 95.08677745,
+    "reproduced": 95.08677745,
+    "match": true
+   },
+   "funding": {
+    "published": 17.975802670742766,
+    "reproduced": 17.975802670742766,
+    "match": true
+   },
+   "max_leverage_used": {
+    "published": 0.9003866024540305,
+    "reproduced": 0.9003866024540305,
+    "match": true
+   },
+   "risk_approved": {
+    "published": true,
+    "reproduced": true,
+    "match": true
+   }
+  },
+  "S2_FZ_FADE:PF_XBTUSD": {
+   "verdict": {
+    "published": "REJECTED",
+    "reproduced": "REJECTED",
+    "match": true
+   },
+   "active_days": {
+    "published": 16,
+    "reproduced": 16,
+    "match": true
+   },
+   "net_return_base": {
+    "published": -0.09407088561221921,
+    "reproduced": -0.09407088561221921,
+    "match": true
+   },
+   "net_return_stress": {
+    "published": -0.0947269908054923,
+    "reproduced": -0.0947269908054923,
+    "match": true
+   },
+   "sharpe_base": {
+    "published": -1.2980282624055544,
+    "reproduced": -1.2980282624055544,
+    "match": true
+   },
+   "p_raw": {
+    "published": 0.8457154284571543,
+    "reproduced": 0.8457154284571543,
+    "match": true
+   },
+   "p_holm": {
+    "published": 1.0,
+    "reproduced": 1.0,
+    "match": true
+   },
+   "max_drawdown": {
+    "published": 0.13530517077159201,
+    "reproduced": 0.13530517077159201,
+    "match": true
+   },
+   "fees": {
+    "published": 118.19723155000001,
+    "reproduced": 118.19723155000001,
+    "match": true
+   },
+   "funding": {
+    "published": 11.427875427808193,
+    "reproduced": 11.427875427808193,
+    "match": true
+   },
+   "max_leverage_used": {
+    "published": 0.9003959308646572,
+    "reproduced": 0.9003959308646572,
+    "match": true
+   },
+   "risk_approved": {
+    "published": false,
+    "reproduced": false,
+    "match": true
+   }
+  },
+  "S2_FZ_FOLLOW:PF_ETHUSD": {
+   "verdict": {
+    "published": "REJECTED",
+    "reproduced": "REJECTED",
+    "match": true
+   },
+   "active_days": {
+    "published": 17,
+    "reproduced": 17,
+    "match": true
+   },
+   "net_return_base": {
+    "published": -0.053874731170944656,
+    "reproduced": -0.053874731170944656,
+    "match": true
+   },
+   "net_return_stress": {
+    "published": -0.055713237802963556,
+    "reproduced": -0.055713237802963556,
+    "match": true
+   },
+   "sharpe_base": {
+    "published": -0.470498513209774,
+    "reproduced": -0.470498513209774,
+    "match": true
+   },
+   "p_raw": {
+    "published": 0.6562343765623437,
+    "reproduced": 0.6562343765623437,
+    "match": true
+   },
+   "p_holm": {
+    "published": 1.0,
+    "reproduced": 1.0,
+    "match": true
+   },
+   "max_drawdown": {
+    "published": 0.1858840442357659,
+    "reproduced": 0.1858840442357659,
+    "match": true
+   },
+   "fees": {
+    "published": 100.03557860000001,
+    "reproduced": 100.03557860000001,
+    "match": true
+   },
+   "funding": {
+    "published": -18.71813310946548,
+    "reproduced": -18.71813310946548,
+    "match": true
+   },
+   "max_leverage_used": {
+    "published": 0.9004461178321137,
+    "reproduced": 0.9004461178321137,
+    "match": true
+   },
+   "risk_approved": {
+    "published": true,
+    "reproduced": true,
+    "match": true
+   }
+  },
+  "S2_FZ_FOLLOW:PF_XBTUSD": {
+   "verdict": {
+    "published": "REJECTED",
+    "reproduced": "REJECTED",
+    "match": true
+   },
+   "active_days": {
+    "published": 16,
+    "reproduced": 16,
+    "match": true
+   },
+   "net_return_base": {
+    "published": 0.06508690211338397,
+    "reproduced": 0.06508690211338397,
+    "match": true
+   },
+   "net_return_stress": {
+    "published": 0.06433737517951976,
+    "reproduced": 0.06433737517951976,
+    "match": true
+   },
+   "sharpe_base": {
+    "published": 0.9367372867985742,
+    "reproduced": 0.9367372867985742,
+    "match": true
+   },
+   "p_raw": {
+    "published": 0.2273772622737726,
+    "reproduced": 0.2273772622737726,
+    "match": true
+   },
+   "p_holm": {
+    "published": 0.9095090490950904,
+    "reproduced": 0.9095090490950904,
+    "match": true
+   },
+   "max_drawdown": {
+    "published": 0.06609084480960054,
+    "reproduced": 0.06609084480960054,
+    "match": true
+   },
+   "fees": {
+    "published": 130.6087111,
+    "reproduced": 130.6087111,
+    "match": true
+   },
+   "funding": {
+    "published": -12.878467766157495,
+    "reproduced": -12.878467766157495,
+    "match": true
+   },
+   "max_leverage_used": {
+    "published": 0.9003797709570268,
+    "reproduced": 0.9003797709570268,
+    "match": true
+   },
+   "risk_approved": {
+    "published": false,
+    "reproduced": false,
+    "match": true
+   }
+  }
+ },
+ "mismatches": [],
+ "reproduced": true,
+ "runtime_s": 2.7,
+ "published_report": "S2_RESULTS_20261231.json"
+}

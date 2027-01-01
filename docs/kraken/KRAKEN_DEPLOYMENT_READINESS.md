@@ -12,7 +12,7 @@ not a readiness level.
 | Research loop (8 stages, reviewed) | **READY** (started by a human) | S2 ran end to end; audit 10/10 |
 | Status for the Command Centre | **OPERATIONAL** | `kraken_status.json` validated by `jarvis_trading` |
 | JARVIS emergency stop (read-only) | **OPERATIONAL** | fail closed |
-| JARVIS TaskStore mirror | **TESTED, NOT ENABLED** | needs owner approval |
+| JARVIS TaskStore mirror | **TESTED, DISABLED** | owner decision 2027-01-01: keep disabled |
 | Exchange account / private API | **NOT BUILT (prohibited)** | no keys |
 | Live trading | **PROHIBITED** | — |
 
@@ -27,5 +27,5 @@ not a readiness level.
 ## Next actions
 
 1. Let capture accumulate. Pre-register S3 only on data captured **after** its registration commit.
-2. Owner decisions: enable the TaskStore mirror; apply the JARVIS panel proposal; optionally schedule the
+2. Owner decisions: apply the JARVIS panel proposal; optionally schedule the
    Command Centre build after the 03:47 job.

@@ -17,7 +17,7 @@ new tests are:
 
 ## Run 2: Windows PC (owner's machine)
 
-Started on 2026-12-31 at commit f9956d8 (log `pc_tests_20261231.txt`, JUnit `pc_*.xml` in the JV2 folder). When this report was committed it had **not finished**: the PC was also running JARVIS's own test suite, and the run was left alone. **No PC result is claimed here.** The earlier PC runs of the shared suite (12 passed) and of the JV2 tools are reported in the results docs.
+Commit f9956d8, the unified_trader virtualenv Python, started 2026-12-31T20:15:45+02:00 (JUnit `pc_mnq.xml`): **247 tests, 0 failures, 0 errors, 0 skipped (728.3 s)**. The shared suite in the same run: 12 tests, 0 failures. The run was slow because JARVIS's own test suite was running on the PC at the same time; the results are identical to run 1.
 
 ## Other verification
 

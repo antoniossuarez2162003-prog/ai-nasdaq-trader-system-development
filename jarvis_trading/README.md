@@ -5,7 +5,7 @@ Shared JARVIS layer for the two trading departments. It imports neither departme
 | Module | Purpose |
 |---|---|
 | `contract.py` | validates `trading_status/v1` documents (simulation-only, labelled data, timezone) |
-| `bridge.py` | one-way mirror of status reports into a JARVIS `TaskStore` (tested in memory; live use needs owner approval) |
+| `bridge.py` | one-way mirror of status reports into a JARVIS `TaskStore` (tested in memory; disabled for the live `jarvis.db` by owner decision 2027-01-01) |
 | `advisors.py` | local Ollama advisory notes; loopback only; redacted prompts; never an approval |
 | `dashboard.py` | static, responsive Command Centre page (Global / NASDAQ / Kraken) |
 

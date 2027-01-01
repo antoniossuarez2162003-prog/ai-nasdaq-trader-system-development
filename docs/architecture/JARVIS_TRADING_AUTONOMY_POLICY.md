@@ -28,7 +28,8 @@ wins. Code enforces each rule where noted; otherwise owner approval is required.
 ## 3. Needs owner approval (not done)
 
 1. Pointing `jarvis_trading/bridge.py` at the live `jarvis.db`. It has been tested against the real class in
-   memory only.
+   memory only. **Owner decision 2027-01-01: keep the bridge disabled.** No scheduled job or tool writes to
+   `jarvis.db`. Enabling it needs a new, explicit owner decision.
 2. Applying the proposed JARVIS dashboard panel (`jarvis_trading/proposals/JARVIS_DASHBOARD_PATCH.md`).
 3. Any new paper book that is not a benchmark. It requires a published report with `eligible_for_paper`.
 4. Prop-firm paper trading. It requires the firm's current official rules, verified.

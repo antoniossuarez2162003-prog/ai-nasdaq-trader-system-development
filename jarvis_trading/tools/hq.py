@@ -36,10 +36,12 @@ def main(argv=None) -> int:
     sp = ap.add_subparsers(dest="cmd", required=True)
     sp.add_parser("status")
     sp.add_parser("approvals")
+    sp.add_parser("render", help="rewrite hq_status.json and the Command Centre page from the store (keeps last_job)")
     r = sp.add_parser("request")
     r.add_argument("action")
     r.add_argument("summary")
     r.add_argument("--args", default="{}")
+    r.add_argument("--by", default=OWNER, help="who files the request (recorded; only the owner can decide)")
     d = sp.add_parser("decide")
     d.add_argument("id")
     d.add_argument("decision", choices=("APPROVED", "DENIED"))
@@ -75,10 +77,17 @@ def main(argv=None) -> int:
         print(json.dumps({"registry_summary": doc["registry_summary"], "tasks": doc["tasks"]["counts"],
                           "approvals_pending": doc["approvals"]["pending"], "emergency_stop": doc["emergency_stop"],
                           "workers": {w["name"]: w["status"] for w in doc["registry"]}}, indent=1))
+    elif a.cmd == "render":
+        from hq_daily import publish_status
+        old = Path(cfg["status_out"])
+        last = json.loads(old.read_text(encoding="utf-8")).get("last_job") if old.exists() else None
+        doc, page = publish_status(store, estop_from(cfg), Timing(**cfg.get("timing", {})).hb_timeout, cfg, last)
+        print(json.dumps({"status_out": cfg["status_out"], "page": page,
+                          "approvals_pending": doc["approvals"]["pending"]}, indent=1))
     elif a.cmd == "approvals":
         print(json.dumps(store.approvals(), indent=1, default=str))
     elif a.cmd == "request":
-        print(store.request_approval(a.action, a.summary, json.loads(a.args), OWNER))
+        print(store.request_approval(a.action, a.summary, json.loads(a.args), a.by))
     elif a.cmd == "decide":
         store.decide(a.id, a.decision, OWNER, a.confirm, a.note)
         print(a.id, a.decision)

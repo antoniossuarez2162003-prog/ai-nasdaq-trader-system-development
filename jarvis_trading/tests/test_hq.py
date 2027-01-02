@@ -191,6 +191,26 @@ def test_stale_and_incomplete_data_blocked(tmp_path):
     assert "2099-01-01" in st["result"]["incomplete_days"]
 
 
+def test_render_refreshes_page_after_a_request_and_keeps_last_job(env):
+    assert run_daily(env).returncode == 0
+    last = status(env)["last_job"]
+
+    def cli(*a):
+        return subprocess.run([sys.executable, str(HQ_TOOLS / "hq.py"), "--config", str(env["config"]), *a],
+                              capture_output=True, text=True, timeout=60, env={**os.environ, **env["env"]})
+    r = cli("request", "production_deployment", "schedule the HQ daily job", "--args", '{"task": "x"}', "--by", "claude")
+    assert r.returncode == 0, r.stderr
+    aid = r.stdout.strip()
+    assert all(a["id"] != aid for a in status(env)["approvals"]["pending"])       # page not yet refreshed
+    r = cli("render")
+    assert r.returncode == 0, r.stderr
+    doc = status(env)
+    pend = [a for a in doc["approvals"]["pending"] if a["id"] == aid]
+    assert pend and pend[0]["requested_by"] == "claude"       # who filed it is recorded as given
+    assert doc["last_job"] == last                             # the last real cycle is kept, not invented
+    assert aid in Path(env["cfg"]["command_centre_out"]).read_text()
+
+
 def test_missing_study_data_blocks_repro_with_reason(env):
     # found in the first real PC run: the study data folder did not hold the published S2 period
     (env["faults"] / "repro_no_candles").write_text("1")

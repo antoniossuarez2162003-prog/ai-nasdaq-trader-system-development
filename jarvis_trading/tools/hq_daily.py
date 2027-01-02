@@ -49,6 +49,24 @@ def write_json(path: Path, doc: dict) -> None:
     os.replace(tmp, path)
 
 
+def publish_status(store: HQStore, estop, hb_timeout: float, cfg: dict, last_job: dict | None):
+    """Write hq_status.json and the Command Centre page from the store as it is now. Returns (doc, page path)."""
+    doc = build_status(store, estop, hb_timeout, cfg)
+    doc["last_job"] = last_job
+    write_json(Path(cfg["status_out"]), doc)
+    page = cfg.get("command_centre_out")
+    if page:
+        from jarvis_trading.dashboard import render_hq
+        docs = {}
+        for k in ("kraken", "nasdaq"):
+            p = (cfg.get(k) or {}).get("status_out")
+            if p and Path(p).exists():
+                docs[k] = json.loads(Path(p).read_text(encoding="utf-8"))
+        Path(page).parent.mkdir(parents=True, exist_ok=True)
+        Path(page).write_text(render_hq(doc, docs), encoding="utf-8")
+    return doc, page
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", required=True, type=Path)
@@ -159,21 +177,11 @@ def main(argv=None) -> int:
         sup.tick()
         sup.stop()
     try:
-        doc = build_status(store, estop, timing.hb_timeout, cfg)
-        doc["last_job"] = {"run_id": run_id, "cycle": cid, "exit_code": rc, "error": error,
-                           "finished_utc": datetime.now(timezone.utc).isoformat(timespec="seconds")}
-        write_json(Path(cfg["status_out"]), doc)
+        doc, page = publish_status(store, estop, timing.hb_timeout, cfg,
+                                   {"run_id": run_id, "cycle": cid, "exit_code": rc, "error": error,
+                                    "finished_utc": datetime.now(timezone.utc).isoformat(timespec="seconds")})
         say(f"status written: exit={rc} counts={doc['tasks']['counts']}")
-        page = cfg.get("command_centre_out")
         if page:
-            from jarvis_trading.dashboard import render_hq
-            docs = {}
-            for k in ("kraken", "nasdaq"):
-                p = (cfg.get(k) or {}).get("status_out")
-                if p and Path(p).exists():
-                    docs[k] = json.loads(Path(p).read_text(encoding="utf-8"))
-            Path(page).parent.mkdir(parents=True, exist_ok=True)
-            Path(page).write_text(render_hq(doc, docs), encoding="utf-8")
             say(f"command centre written: {Path(page).name}")
     except Exception as e:  # noqa: BLE001
         say(f"FAILED writing status: {type(e).__name__}: {e}")

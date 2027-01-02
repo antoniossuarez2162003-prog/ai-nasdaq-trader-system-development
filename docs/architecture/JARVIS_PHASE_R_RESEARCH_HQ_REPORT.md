@@ -1,0 +1,288 @@
+# JARVIS V2 Phase R: Unified Research HQ Integration Report
+
+Date: 2027-01-02. Branch: `feature/phase-r-research-hq` (from the Phase Q head `6853761`). `main` is untouched at
+`474f849`.
+
+Research and paper simulation only. No live orders, no broker or exchange credentials, no paid service. The risk
+limits and the emergency stop are unchanged. The locked MNQ holdout was not read. Nothing was written to the live
+`jarvis.db`.
+
+## Summary
+
+### What is true now
+
+* **One Research HQ coordinates both departments.** It runs as 7 worker processes plus a supervisor. Its own task
+  store (`hq.db`) keeps a registry, a task lifecycle with leases and heartbeats, independent review, an approval inbox
+  and an append-only audit.
+  * The AI NASDAQ Trader department has 4 HQ workers that run the real MNQ research stages.
+  * The Kraken Perpetuals department is driven through an adapter, and its own 7 workers are mirrored read-only from
+    its status and ledger.
+  * The two trading engines stay separate: Phase R changed no file under `kraken_perps/`.
+* **A real daily cycle completed on the owner's PC** (run 2, on copies of the production Kraken data). All 12 tasks
+  were approved, each by a different worker, with the checks recorded:
+  * the MNQ backtest reproduced the published JARVIS V2 run, and the independent review (separate process) accepted it;
+  * the Kraken S2 study reproduced the published report with 0 mismatches, on data the PC downloaded itself. Its 10
+    candle parts are byte-identical to the study's.
+  * Production Kraken folders were hashed before and after: unchanged.
+* **Run 1 found four real defects** (three escalated by HQ, one seen in the test runs). All four are fixed, each with a
+  regression test that fails on the old code (section 4).
+* **Tests:** all three suites pass locally and on the PC at the final head (section 5). The recovery tests (worker
+  crash, network failure, stale or corrupt data, review rejection, supervisor restart and more) pass on Windows.
+* **The Command Centre page shows the real state:** the 17 registry entries, the 12 tasks with their reviews, and the
+  2 pending approvals. Live trading shows as PROHIBITED (section 6).
+* **The live JARVIS registry change is planned, rehearsed and waiting for the owner.** The migration plan and its tool
+  were rehearsed on a copy of the real `jarvis.db` with JARVIS's own classes: apply, verify, rollback, audit chain
+  intact. The live database was read-only throughout. The request is in the approval inbox (section 7).
+
+### What is not true yet
+
+* **Acceptance item 2 (both departments in the real JARVIS registry) is pending the owner's approval**
+  `appr-782caf49fe77`. Until then the departments are registered in the HQ registry only.
+* **The HQ daily cycle is not scheduled.** Scheduling it is a production deployment, requested as
+  `appr-4b4cc92db554`. The cycles in this report were started by hand.
+* **HQ workers are not resident services.** They run only during a cycle or a manual run, and the page says so.
+* **ChatGPT and Claude are not connected by API.** The collaboration relay is manual (prepare, submit, review) and is
+  shown as "not connected".
+* **Evidence from the production scheduled Kraken runs** at 01:17Z and 01:47Z on 2027-01-02 comes after this report;
+  it is added in section 8 when available.
+
+## 1. Acceptance criteria
+
+| # | Criterion | Status | Evidence |
+|---|---|---|---|
+| 1 | Phase Q baseline verified | Done (scheduled-run part: section 8) | Local suites at `6853761`: MNQ 254/0, Kraken 139/0, shared 17/0. PC capture: 16 days, checksums OK. Phase Q USB: 129/129 files verified |
+| 2 | Both departments in the real JARVIS registry | **Pending owner approval** | HQ registry: 17 entries. JARVIS registry: plan, tool and rehearsal done (section 7). `appr-782caf49fe77` is pending |
+| 3 | Workers exchange structured tasks | Done | Tasks, claims, leases and reviews in `hq.db`. Tests: `test_workers_communicate_through_task_system` and `test_no_self_review_and_correction_loop`. PC run 2: 12 tasks, each reviewed by another worker |
+| 4 | The dashboard shows real state | Done | `test_dashboard_values_match_backend`. PC page screenshots (section 6) |
+| 5 | The daily workflow completes | Done (run by hand) | PC run 2: cycle `daily:2027-01-02` COMPLETED, 12/12 approved, exit 0 |
+| 6 | Recovery tests pass | Done | 19 recovery and safety tests in `test_hq.py`, passing locally and on Windows (section 5) |
+| 7 | Backed up and checksum-verified | See section 9 | USB folder `PHASE_R_20270102` |
+| 8 | No live trading possible | Done | `test_no_live_order_can_be_created`, `safety.prohibit`; no credential or order endpoint in the HQ code; the emergency stop fails closed |
+
+## 2. Architecture (as built)
+
+* **Store:** `hq.db` (SQLite WAL) holds:
+  * workers;
+  * tasks, with states QUEUED → ASSIGNED → RUNNING → COMPLETED → UNDER_REVIEW → APPROVED or REJECTED, plus FAILED,
+    BLOCKED and CANCELLED;
+  * claims with tokens, leases, attempts, messages, approvals, and an append-only event log enforced by triggers.
+* **Workers** (`hq_worker.py`): one process each. Each runs its health checks before taking work. A heartbeat thread on
+  its own connection renews the lease, so a slow but healthy task is never taken away. The runtime cap cancels the
+  task, not the worker.
+* **Supervisor** (`hq_daily.py`):
+  * takes a process lock, so a second supervisor is refused;
+  * registers the workers and submits the day's idempotent task graph (keys `hq:v1:<day>:<type>`);
+  * starts the workers and waits until each has run its start-up checks;
+  * assigns work respecting dependencies and soft ordering, and restarts dead workers (at most 2 each);
+  * cancels tasks still open at the deadline;
+  * stops the workers before writing the status, so nothing is shown online that is not running.
+* **Review:** every task type has a reviewer role that is not its owner. Reviewers recheck the output file's SHA-256,
+  so a result changed after the task finished is rejected.
+* **Departments:**
+  * *NASDAQ:* `tools/mnq_stage.py` stages validate, context, backtest (+ exact reproduction of the published run),
+    review (separate process) and collect. MNQ data comes only from `PHASE_N_ROOT`, and the locked holdout is checked
+    to be absent.
+  * *Kraken:* `jarvis_trading/tools/adapters/kraken_adapter.py` runs integrity, collect, daily and repro through the
+    department's own tools. Outcomes map to exit codes: 0 OK, 3 BLOCKED, 75 TRANSIENT (retried), otherwise FAILED.
+* **Safety:**
+  * The emergency stop is read from the HQ file, the department stop files and JARVIS's own `emergency_stop` table
+    (read-only). It fails closed.
+  * Prohibited actions raise an error.
+  * Approval categories: risk_config_change, credentialed_data_provider, live_trading, paid_service,
+    production_deployment, protected_database_change and strategy_promotion. Only the owner can decide, by confirming
+    the request's hash, and each approval can be used once.
+
+## 3. Real runs on the PC
+
+Both runs worked on copies: of the production Kraken capture (337 files) and department state (9 files), which were
+verified identical before the run. The production folders were hashed before and after.
+
+### Run 1: `run_20270102` (code `48ad7b8`)
+
+* Suites: MNQ 258/0, Kraken 139/0. Shared: 37 passed, 10 failed (Windows-only).
+* Cycle `daily:2027-01-01`: 9 approved, 3 failed and escalated to the owner. HQ stopped the affected work and did not
+  skip it silently.
+* Production unchanged: capture True, dept_state True.
+* The causes, with fixes, are in section 4.
+
+### Run 2: `run_20270102b` (code `06105e4`, then final head `ddaf1e2` for the suite rerun and page)
+
+* LF checkout (`core.autocrlf=false`): 0 Python files with CRLF.
+* **S2 study dataset** (public Kraken endpoints, same commands and ranges as the study):
+  * 20 files downloaded;
+  * 10/10 candle parts byte-identical to the published study's dataset;
+  * funding and instrument snapshots differ by design, because they grow over time.
+* **Suites:** MNQ 259/0 (346 s), Kraken 139/0, shared 49/0. At the final head `ddaf1e2`: shared 51/0, and compileall
+  OK.
+* **Cycle `daily:2027-01-02`:** COMPLETED, exit 0, 88 s. Every task was approved at its first attempt:
+
+| Task | Worker → reviewer | Checks passed |
+|---|---|---|
+| ops.worker_health | hq-ops → hq-auditor | every_process_worker_listed, counts_consistent |
+| kraken.data_integrity | hq-kraken-gateway → hq-auditor | no_bad_parts, no_integrity_problems, has_completed_days |
+| kraken.collect | hq-kraken-gateway → hq-auditor | exit_code_0, no_failed_requests |
+| kraken.daily | hq-kraken-gateway → hq-auditor | status_file_present, status_contract_valid, simulation_only, last_job_exit_0, no_failed_kraken_tasks, no_worker_online_after_job |
+| kraken.research_repro | hq-kraken-gateway → hq-auditor | reproduced, zero_mismatches, audit_passed, comparison_unchanged |
+| mnq.collect | nasdaq-data → nasdaq-review | new_files_listed |
+| mnq.validate_data | nasdaq-data → nasdaq-review | 9 checks: per sample monotonic, no duplicates, UTC, no bar in the locked holdout; two samples |
+| mnq.context | nasdaq-research → nasdaq-review | advisory_only, has_regime, has_structure |
+| mnq.backtest | nasdaq-backtest → nasdaq-review | independent review (separate process): registered_before_run, code_hashes_match_registration, trades_inside_windows_no_holdout, statistics_recomputed, verdicts_follow_rule, no_unearned_candidate |
+| mnq.status | nasdaq-data → nasdaq-review | status_contract_valid, simulation_only, live_trading_prohibited |
+| ops.store_outputs | hq-ops → hq-auditor | archive_present, sums_present, every_file_verified, count_matches |
+| ops.daily_summary | hq-ops → hq-auditor | summary_matches_store, lists_every_task |
+
+* **Research results** were unchanged from the published ones and were not tuned:
+  * *MNQ:* H15 to H19 are all REJECTED under the registered pass rule, with 10/10 trade files byte-identical to the
+    published run. No strategy was promoted.
+  * *Kraken:* S2 was reproduced exactly. The HQ requests a strategy_promotion approval only when the reproduced report
+    makes a candidate eligible, and none was.
+* **After the run:** all 17 registry entries are OFFLINE. Production is unchanged (capture True, dept_state True).
+
+## 4. Defects found by the real runs, and fixes
+
+| # | Found in | Symptom | Cause | Fix (commit) | Regression test |
+|---|---|---|---|---|---|
+| D1 | Run 1, kraken.daily | `Invalid isoformat string: '1798847620.3…'` after a successful department job | The mirror parsed Kraken ledger event times as ISO text. The real ledger stores REAL epoch seconds, and the test stub used text | `_iso_to_ts` accepts epoch numbers, and the stub uses the ledger's column types (`81c9fd1`) | `test_full_daily_cycle_both_departments` fails on the old code, as on the PC |
+| D2 | Run 1, kraken.research_repro | `ValueError: no candles`, FAILED twice | Config error: study data pointed at the daily capture (Dec 16 onwards). The S2 study used a separate Jan–Aug 2026 dataset | PC config points at the S2 dataset, downloaded and hash-checked on the PC. A missing study period is now BLOCKED with a reason, and not retried (`81c9fd1`) | `test_missing_study_data_blocks_repro_with_reason` |
+| D3 | Run 1, mnq.backtest | 4 code-hash mismatches, 10/10 trade files identical | The Windows clone inherited `core.autocrlf=true` (system config), which converted LF to CRLF | LF checkout on the PC. The check stays strict, and the reason now names the CRLF files (`eeb85d5`) | `tests/test_mnq_stage.py::test_reproduce_names_crlf_checkout_as_the_cause` |
+| D4 | Run 1, shared suite on Windows | 10 failures: ops.worker_health REJECTED and the cycle blocked | Workers start slower on Windows. The health report was made before every worker had started, and the reviewer expected all of them | The supervisor waits, within the role grace period, for the start-up checks. The reviewer only expects workers started before the report (`81c9fd1`) | Shared suite on Windows: 49/0, then 51/0 |
+| D5 | Local stress run | `test_stale_and_incomplete_data_blocked` flaky under parallel load | Same cause as D4 | Same fix | 8 parallel runs: 8/8 pass |
+| D6 | Page review | "exit None" for the production Kraken job | Its status was written by pre-Phase-Q code that records no `last_job` | The page says "no job record in its status file" and shows when that status was generated (`ddaf1e2`) | `test_scheduled_job_without_a_job_record_is_not_shown_as_an_exit_code` |
+
+## 5. Test results (executed)
+
+| Suite | Local (Linux) at `ddaf1e2` | PC (Windows) |
+|---|---|---|
+| MNQ (`tests`) | 259 passed, 0 failed | 259/0 at `06105e4` (run 2) |
+| Kraken (`kraken_perps`) | 139/0 (Kraken code unchanged in Phase R) | 139/0 at `06105e4` (run 2) |
+| Shared (`jarvis_trading/tests`) | 51/0, repeated full runs | 49/0 at `06105e4`, 50/0 at `d40bbbd`, 51/0 at `ddaf1e2` |
+
+The PC JUnit files are `pc_mnq.xml`, `pc_kraken.xml`, `pc_shared.xml`, `pc_shared_final.xml` and
+`pc_shared_head.xml`, in `run_20270102b`.
+
+**Recovery and safety tests** (in `test_hq.py`, all passing on both systems):
+
+* `test_network_interruption_is_retried`;
+* `test_missing_usb_mirror_is_reported_not_fatal`;
+* `test_corrupt_data_stops_affected_research_only`;
+* `test_stale_and_incomplete_data_blocked`;
+* `test_missing_study_data_blocks_repro_with_reason`;
+* `test_missing_mnq_data_blocks_nasdaq_research`;
+* `test_failed_department_job_is_auditable`;
+* `test_independent_review_rejection`;
+* `test_worker_process_crash_is_recovered` (a real process kill);
+* `test_two_supervisors_cannot_run`;
+* `test_emergency_stop_in_jarvis_blocks_all_work`;
+* `test_tasks_survive_restart_and_duplicates_refused`;
+* `test_reviewer_rejects_output_changed_after_finish`;
+* `test_slow_but_healthy_worker_keeps_its_task`;
+* `test_dead_worker_task_recovered_and_late_result_refused`;
+* `test_supervisor_restart_during_active_task`;
+* `test_runtime_cap_cancels_task_not_worker`;
+* `test_unhealthy_worker_never_gets_work`;
+* `test_emergency_stop_fails_closed`.
+
+## 6. Command Centre page
+
+`status2/research_hq.html` on the PC is a static page built from `hq.db` and the department status files. It has the
+views JARVIS OPERATIONS, AI NASDAQ TRADER, KRAKEN PERPETUALS and Department overview, and `hq.py render` refreshes it.
+The screenshots `research_hq_page.png` and `research_hq_page_head.png` in `run_20270102b` show:
+
+* Mode: research and paper simulation only. The emergency stop is not engaged, with all three sources checked.
+* 17 registered workers, all OFFLINE after the cycle, with last heartbeat, last success and checks for each.
+* 12 approved tasks with worker, reviewer, attempts, duration and the reviewer's checks.
+* The approval inbox: 2 pending, each with the hash prefix to confirm.
+* ChatGPT and Claude: "not connected, manual relay".
+* The production Kraken job: "no job record in its status file", generated 2027-01-01 01:47 (D6).
+* Live trading: PROHIBITED.
+
+The live JARVIS dashboard was not modified.
+
+## 7. JARVIS registry: migration plan, rehearsal and pending approval
+
+The plan is `docs/architecture/JARVIS_PHASE_R_JARVIS_DB_MIGRATION_PLAN.md`, and the tool is
+`jarvis_trading/tools/hq_jarvis_register.py` (`06105e4`).
+
+**The change:** 15 rows in `agents`, added through JARVIS's own `AgentRegistry.create_agent`:
+
+* role `research`, one permission `memory.read`, created by `research-hq`;
+* each immediately suspended through `AgentRegistry.suspend`;
+* both steps write JARVIS's hash-chained audit log.
+
+**Finding:** in JARVIS, an empty permission set grants the whole role ceiling. The tool passes an explicit set and
+suspends straight away. JARVIS was not changed.
+
+**Rehearsal** (PC, `run_20270102b/jarvis_rehearsal`). It ran on a copy made with SQLite's backup API from a read-only
+connection to the live file, using JARVIS's real classes from its own virtual environment. Results:
+
+* **Before:** 8 agents, audit log 8216 rows, chain verifies.
+* **Apply:** backup made (integrity ok, SHA-256 recorded), then 15 agents registered and suspended.
+  * Result: 23 agents, all 15 HQ agents `suspended` with no effective permissions, audit log 8246 rows, chain
+    verifies.
+  * JARVIS's `select("research")` still picks its own `research-1`.
+* **Second apply:** nothing registered twice.
+* **Rollback:** fresh backup, then exactly 15 rows removed and one `agent_rollback` audit entry. Result: 8 agents, chain
+  verifies.
+* **Live database:** 8 agents and 0 research-hq rows before and after; audit log 8216 rows.
+
+**Pending owner decisions** (filed by Claude through `hq.py request` at `06105e4`, whose CLI recorded every requester
+as "owner"; `--by` now records the real requester):
+
+| ID | Category | What | Confirm with |
+|---|---|---|---|
+| `appr-782caf49fe77` | protected_database_change | Register the 15 agents in the live `jarvis.db` (plan args as above) | `77b098ffe1af` |
+| `appr-4b4cc92db554` | production_deployment | Schedule `hq_daily.py` as a Windows task, proposed 04:23 local, after KrakenPerpsDeptDaily | `b4518d0f1c0e` |
+
+To apply the first after approving it:
+
+```
+python hq.py --config <hq_config.json> decide appr-782caf49fe77 APPROVED --confirm 77b098ffe1af
+python hq_jarvis_register.py apply --jarvis-src <JARVIS_V2/src> --db <live jarvis.db> --live-db <live jarvis.db> --backup-dir <dir> --hq-db <hq.db> --approval appr-782caf49fe77
+```
+
+## 8. Scheduled-run evidence
+
+The first production runs with the Phase Q code are KrakenPerpsDailyCapture (01:17Z) and KrakenPerpsDeptDaily
+(01:47Z) on 2027-01-02. A check-in at 02:15Z verifies their exit codes, `last_job`, day 2027-01-01 DONE, the USB mirror
+and that all workers are OFFLINE. The results are appended here when available.
+
+## 9. USB backup
+
+Filled in after the backup has been verified.
+
+## 10. Rollback
+
+* **Code:** `main` was never changed. To undo Phase R, do not merge `feature/phase-r-research-hq`. Each commit is also
+  self-contained and can be reverted on its own.
+* **PC:**
+  * `JARVIS_RESEARCH_HQ` is a separate folder. Deleting it removes every Phase R artefact.
+  * The production `KRAKEN_PERPS` folders, the scheduled tasks, the USB capture mirror and JARVIS were not modified.
+* **JARVIS registry (only if it is later applied):** use `hq_jarvis_register.py rollback` (it needs a new approval, and
+  makes a backup first). The last resort is restoring the pre-apply backup file (section 7 and the plan).
+
+## 11. Limitations and remaining blockers
+
+1. **Acceptance item 2:** needs the owner to decide `appr-782caf49fe77`.
+2. **Daily scheduling of the HQ:** needs the owner to decide `appr-4b4cc92db554`. Until then, cycles are started by
+   hand.
+3. **Non-resident workers:** they run only during a cycle (by design, and shown on the page).
+4. **AI collaboration:** manual relay. No ChatGPT or Claude API integration is configured, and none is claimed.
+5. **Rejected research:** MNQ hypotheses H15 to H19 remain REJECTED. No strategy is eligible for promotion, and no
+   profitability is claimed.
+6. **Kraken data gaps:** the 4 known real gaps per symbol in Kraken's public funding history (Phase Q, R3) are still
+   reported and never filled.
+
+## 12. Commits (`feature/phase-r-research-hq`, pushed, no history rewrite)
+
+| Commit | Area | Change |
+|---|---|---|
+| `6243ec8` | NASDAQ | Per-stage MNQ entry point for the Research HQ workers |
+| `514274a` | JARVIS | Unified Research HQ: registry, tasks, review, recovery, dashboard |
+| `48ad7b8` | JARVIS | Portable worker kill in the tests (TerminateProcess on Windows) |
+| `eeb85d5` | NASDAQ | A CRLF checkout is named as the cause of code-hash mismatches (D3) |
+| `81c9fd1` | JARVIS | Fixes from the first real PC cycle (D1, D2, D4, D5) |
+| `06105e4` | JARVIS | Gated registration of the research agents in `jarvis.db` (plan + tool) |
+| `d40bbbd` | JARVIS | `hq.py render`; the real requester of an approval is recorded |
+| `ddaf1e2` | JARVIS | A scheduled job without a job record says so (D6) |
+
+Phase R changed 21 files (+4156 / −96), none under `kraken_perps/`.

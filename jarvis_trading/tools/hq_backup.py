@@ -41,8 +41,16 @@ def copy_db(src: Path, dst: Path) -> dict:
     c = sqlite3.connect(f"file:{dst.resolve().as_posix()}?mode=ro", uri=True)
     try:
         check = c.execute("PRAGMA integrity_check").fetchone()[0]
-        tables = {r[0]: c.execute(f'SELECT COUNT(*) FROM "{r[0]}"').fetchone()[0]
-                  for r in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
+        tables = {}
+        for name, sql in c.execute("SELECT name, sql FROM sqlite_master WHERE type='table' "
+                                   "AND name NOT LIKE 'sqlite_%'").fetchall():
+            if (sql or "").upper().startswith("CREATE VIRTUAL TABLE"):
+                tables[name] = "virtual table: not counted"      # e.g. an FTS index over another table
+                continue
+            try:
+                tables[name] = c.execute(f'SELECT COUNT(*) FROM "{name}"').fetchone()[0]
+            except sqlite3.Error as e:                            # recorded; integrity_check decides completeness
+                tables[name] = f"not counted: {type(e).__name__}: {e}"
     finally:
         c.close()
     return {"source": str(src), "copy": dst.name, "bytes": dst.stat().st_size, "sha256": sha256(dst),

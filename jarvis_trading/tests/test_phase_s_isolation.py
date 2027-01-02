@@ -180,3 +180,22 @@ def test_pre_activation_backup_fails_on_a_corrupt_database(tmp_path):
     bad.write_bytes(b"SQLite format 3\x00" + b"\x00" * 200)
     assert tool.main(["--db", str(bad), "--dest", str(tmp_path / "b")]) == 1
     assert not (tmp_path / "b" / "BACKUP_MANIFEST.json").exists()           # no manifest claims a complete backup
+
+
+def test_pre_activation_backup_handles_an_fts_index_whose_rows_cannot_be_counted(tmp_path):
+    """JARVIS's jarvis.db has memories_fts (FTS5, external content 'memories') declaring a column the content table
+    does not have, so COUNT(*) on it raises. The backup must still copy, check integrity and complete."""
+    tool = _load_backup_tool()
+    con = sqlite3.connect(tmp_path / "jarvis.db")
+    con.execute("CREATE TABLE memories(content TEXT, category TEXT)")
+    con.execute("INSERT INTO memories VALUES('m', 'c')")
+    con.execute("CREATE VIRTUAL TABLE memories_fts USING fts5(content, tags, category, content='memories', "
+                "content_rowid='rowid')")
+    con.commit()
+    with pytest.raises(sqlite3.OperationalError):
+        con.execute("SELECT COUNT(*) FROM memories_fts").fetchone()
+    con.close()
+    assert tool.main(["--db", str(tmp_path / "jarvis.db"), "--dest", str(tmp_path / "b")]) == 0
+    rep = json.loads((tmp_path / "b" / "BACKUP_MANIFEST.json").read_text())
+    counts = rep["databases"][0]["row_counts"]
+    assert rep["complete"] and counts["memories"] == 1 and counts["memories_fts"] == "virtual table: not counted"

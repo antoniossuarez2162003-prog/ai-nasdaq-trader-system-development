@@ -1,7 +1,10 @@
 # Phase R: registering the research departments in the live JARVIS registry
 
-**Status:** plan with a tested tool. **Not applied to the live database.** Applying it needs the owner's approval
-(category `protected_database_change`) in the Research HQ approval inbox.
+**Status:** **applied to the live database on 2027-01-02 at 09:37Z**, with the owner's approval `appr-782caf49fe77`
+(category `protected_database_change`, used once).
+* Pre-apply backup: `jarvis_before_hq_apply_20270102T093732Z_f38bd5.db`, SHA-256 `2900428b…2087`, also on the USB.
+* Result: 23 agents, the 15 research-hq agents suspended, audit chain verifies.
+* Details are in the Phase R report, section 7.
 
 ## Why this is separate
 

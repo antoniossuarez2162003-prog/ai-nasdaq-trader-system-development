@@ -29,17 +29,21 @@ limits and the emergency stop are unchanged. The locked MNQ holdout was not read
 * **Tests:** all three suites pass locally and on the PC at the final head (section 5). The recovery tests (worker
   crash, network failure, stale or corrupt data, review rejection, supervisor restart and more) pass on Windows.
 * **The Command Centre page shows the real state:** the 17 registry entries, the 12 tasks with their reviews, and the
-  2 pending approvals. Live trading shows as PROHIBITED (section 6).
-* **The live JARVIS registry change is planned, rehearsed and waiting for the owner.** The migration plan and its tool
-  were rehearsed on a copy of the real `jarvis.db` with JARVIS's own classes: apply, verify, rollback, audit chain
-  intact. The live database was read-only throughout. The request is in the approval inbox (section 7).
+  approvals. Live trading shows as PROHIBITED (section 6).
+* **Both departments are in the live JARVIS registry** (owner approval `appr-782caf49fe77`, given on 2027-01-02).
+  * 15 agents were added through JARVIS's own classes, all suspended, with no effective permissions.
+  * A verified backup was taken first, on the PC and on the USB.
+  * The audit chain verifies, and JARVIS's own agents are unchanged (section 7).
+* **The HQ daily cycle is scheduled** as `JarvisResearchHQDaily`, daily at 04:23 PC time (owner approval
+  `appr-4b4cc92db554`). A hand-started test run of the scheduled wrapper completed 12/12 approved with exit 0
+  (section 8).
 
 ### What is not true yet
 
-* **Acceptance item 2 (both departments in the real JARVIS registry) is pending the owner's approval**
-  `appr-782caf49fe77`. Until then the departments are registered in the HQ registry only.
-* **The HQ daily cycle is not scheduled.** Scheduling it is a production deployment, requested as
-  `appr-4b4cc92db554`. The cycles in this report were started by hand.
+* **The first scheduled HQ cycle** runs on 3 Jan at 04:23 PC time (02:23Z). Until it has run, only hand-started
+  cycles are evidenced.
+* **The registered agents are suspended.** JARVIS lists them but will not dispatch to them. Activating any of them is
+  a separate owner decision.
 * **HQ workers are not resident services.** They run only during a cycle or a manual run, and the page says so.
 * **ChatGPT and Claude are not connected by API.** The collaboration relay is manual (prepare, submit, review) and is
   shown as "not connected".
@@ -49,10 +53,10 @@ limits and the emergency stop are unchanged. The locked MNQ holdout was not read
 | # | Criterion | Status | Evidence |
 |---|---|---|---|
 | 1 | Phase Q baseline verified | Done | Local suites at `6853761`: MNQ 254/0, Kraken 139/0, shared 17/0. PC capture: 16 days, checksums OK. Phase Q USB: 129/129 files verified. First scheduled runs on the Phase Q code: both exit 0 (section 8) |
-| 2 | Both departments in the real JARVIS registry | **Pending owner approval** | HQ registry: 17 entries. JARVIS registry: plan, tool and rehearsal done (section 7). `appr-782caf49fe77` is pending |
+| 2 | Both departments in the real JARVIS registry | Done | 15 agents in the live `jarvis.db` (suspended, no effective permissions), applied 2027-01-02 09:37Z with owner approval `appr-782caf49fe77`; verified with JARVIS's own classes (section 7) |
 | 3 | Workers exchange structured tasks | Done | Tasks, claims, leases and reviews in `hq.db`. Tests: `test_workers_communicate_through_task_system` and `test_no_self_review_and_correction_loop`. PC run 2: 12 tasks, each reviewed by another worker |
 | 4 | The dashboard shows real state | Done | `test_dashboard_values_match_backend`. PC page screenshots (section 6) |
-| 5 | The daily workflow completes | Done (run by hand) | PC run 2: cycle `daily:2027-01-02` COMPLETED, 12/12 approved, exit 0 |
+| 5 | The daily workflow completes | Done | PC run 2 and the scheduled wrapper's test run: 12/12 approved, exit 0. Scheduled daily as `JarvisResearchHQDaily` (section 8) |
 | 6 | Recovery tests pass | Done | 19 recovery and safety tests in `test_hq.py`, passing locally and on Windows (section 5) |
 | 7 | Backed up and checksum-verified | Done | USB folders `PHASE_R_20270102` (991/991) and `PHASE_R_20270102_ADDENDUM` (1001/1001): every file verified with two tools, and both git bundles clone and pass fsck (section 9) |
 | 8 | No live trading possible | Done | `test_no_live_order_can_be_created`, `safety.prohibit`; no credential or order endpoint in the HQ code; the emergency stop fails closed |
@@ -189,14 +193,14 @@ The screenshots `research_hq_page.png` and `research_hq_page_head.png` in `run_2
 * Mode: research and paper simulation only. The emergency stop is not engaged, with all three sources checked.
 * 17 registered workers, all OFFLINE after the cycle, with last heartbeat, last success and checks for each.
 * 12 approved tasks with worker, reviewer, attempts, duration and the reviewer's checks.
-* The approval inbox: 2 pending, each with the hash prefix to confirm.
+* The approval inbox: 2 pending at the time of these screenshots, each with the hash prefix to confirm. Both were later approved (section 7).
 * ChatGPT and Claude: "not connected, manual relay".
 * The production Kraken job: "no job record in its status file", generated 2027-01-01 01:47 (D6).
 * Live trading: PROHIBITED.
 
 The live JARVIS dashboard was not modified.
 
-## 7. JARVIS registry: migration plan, rehearsal and pending approval
+## 7. JARVIS registry: migration plan, rehearsal and live apply
 
 The plan is `docs/architecture/JARVIS_PHASE_R_JARVIS_DB_MIGRATION_PLAN.md`, and the tool is
 `jarvis_trading/tools/hq_jarvis_register.py` (`06105e4`).
@@ -223,7 +227,7 @@ connection to the live file, using JARVIS's real classes from its own virtual en
   verifies.
 * **Live database:** 8 agents and 0 research-hq rows before and after; audit log 8216 rows.
 
-**Pending owner decisions** (filed by Claude through `hq.py request` at `06105e4`, whose CLI recorded every requester
+**Owner decisions** (filed by Claude through `hq.py request` at `06105e4`, whose CLI recorded every requester
 as "owner"; `--by` now records the real requester):
 
 | ID | Category | What | Confirm with |
@@ -231,12 +235,26 @@ as "owner"; `--by` now records the real requester):
 | `appr-782caf49fe77` | protected_database_change | Register the 15 agents in the live `jarvis.db` (plan args as above) | `77b098ffe1af` |
 | `appr-4b4cc92db554` | production_deployment | Schedule `hq_daily.py` as a Windows task, proposed 04:23 local, after KrakenPerpsDeptDaily | `b4518d0f1c0e` |
 
-To apply the first after approving it:
+The owner approved both in chat on 2027-01-02. Claude recorded each decision with its confirm prefix; the note on
+each says so. Each approval was used once (`consumed_at` set).
 
-```
-python hq.py --config <hq_config.json> decide appr-782caf49fe77 APPROVED --confirm 77b098ffe1af
-python hq_jarvis_register.py apply --jarvis-src <JARVIS_V2/src> --db <live jarvis.db> --live-db <live jarvis.db> --backup-dir <dir> --hq-db <hq.db> --approval appr-782caf49fe77
-```
+**Live apply, 2027-01-02 09:37Z** (PC, `JARVIS_RESEARCH_HQ/jarvis_registration_20270102`):
+
+* **Before:** 8 agents, 0 research-hq rows, audit log 8216 rows, emergency stop not engaged.
+* **The plan was recomputed on the live file** and its hash matched the approved `77b098ffe1af…` before anything was
+  written.
+* **Backup:** `jarvis_before_hq_apply_20270102T093732Z_f38bd5.db`, 3,923,968 bytes, integrity_check ok, SHA-256
+  `2900428b6da31c1690cf2064aecfca4fc3fcd7eb4bf918a4553bef44a34a2087`.
+  * It was copied to `E:\JARVIS_NASDAQ_PRESERVE\JARVIS_DB_BEFORE_HQ_REGISTRATION_20270102`.
+  * The USB copy's hash matches, checked by Python and by `Get-FileHash`.
+* **Apply:** 15 agents registered (probation), then suspended. The tool's own verify returned ok.
+* **After (read-only):** 23 agents, the 15 research-hq agents all `suspended` with permissions `["memory.read"]`, audit
+  log 8246 rows, emergency stop unchanged.
+* **JARVIS's own view,** on a snapshot of the live file:
+  * audit chain verifies;
+  * the 15 HQ agents have no effective permissions;
+  * `select("research")` still picks JARVIS's `research-1`;
+  * the latest audit entries are `agent_created` and `agent_status_changed` by `research-hq`.
 
 ## 8. Scheduled-run evidence
 
@@ -257,6 +275,29 @@ restore was needed. The full table is in the Phase Q report, section 6 (`1927c7e
 
 After this run, the Research HQ page's "Scheduled department jobs" row shows this job's exit 0 instead of "no job
 record" (D6), the next time the page is rendered.
+
+### Scheduled HQ cycle (owner approval `appr-4b4cc92db554`)
+
+* **Task:** `JarvisResearchHQDaily`, daily at 04:23 PC time, after KrakenPerpsDeptDaily (03:47).
+  * Same principal as the Kraken tasks: interactive, limited rights.
+  * One instance at a time; Windows stops it after 2 h (`hq_daily.py`'s own deadline is 90 min).
+  * It runs on battery, and starts late if the PC was off at 04:23.
+* **Where it runs:** its own folder, `JARVIS_RESEARCH_HQ\daily`:
+  * an LF checkout of this branch;
+  * its own `hq.db`, status files and page.
+* **What the wrapper `run_daily.ps1` does:**
+  * mirrors the production Kraken capture and department state into HQ-owned copies (production is only read);
+  * runs `hq_daily.py --deadline-min 90` and exits with its code;
+  * keeps the last 60 logs.
+* **Test run of the wrapper by hand**, 2027-01-02 09:39–09:42Z: cycle `daily:2027-01-02` COMPLETED, 12/12 approved,
+  exit 0, 161 s.
+* **First scheduled run:** 3 Jan at 04:23 PC time; a check-in is scheduled for after it.
+* **One finding about my own reads.** My read-only ledger reads at 02:15 and 02:17Z left SQLite's side files in the
+  production `dept_state` folder: `ledger.sqlite-wal` (0 bytes) and `ledger.sqlite-shm`. SQLite creates these for a
+  WAL database even when it is opened `mode=ro`.
+  * `ledger.sqlite` itself is unchanged since the 01:47Z job.
+  * The files are SQLite's normal side files, which the next job uses.
+  * Future reads of another department's database should use `immutable=1` or a copy.
 
 ## 9. USB backup
 
@@ -304,15 +345,17 @@ This commit, which adds the addendum paragraph, is on GitHub only.
   self-contained and can be reverted on its own.
 * **PC:**
   * `JARVIS_RESEARCH_HQ` is a separate folder. Deleting it removes every Phase R artefact.
-  * The production `KRAKEN_PERPS` folders, the scheduled tasks, the USB capture mirror and JARVIS were not modified.
-* **JARVIS registry (only if it is later applied):** use `hq_jarvis_register.py rollback` (it needs a new approval, and
-  makes a backup first). The last resort is restoring the pre-apply backup file (section 7 and the plan).
+  * The production `KRAKEN_PERPS` code and data, the Kraken scheduled tasks and the USB capture mirror were not
+    modified. The exception is the SQLite side files in section 8.
+  * **Scheduled task:** `Unregister-ScheduledTask JarvisResearchHQDaily`.
+* **JARVIS registry (applied 2027-01-02):**
+  * use `hq_jarvis_register.py rollback`; it needs a new approval, and makes a backup first;
+  * the last resort is restoring `jarvis_before_hq_apply_20270102T093732Z_f38bd5.db` (section 7 and the plan).
 
 ## 11. Limitations and remaining blockers
 
-1. **Acceptance item 2:** needs the owner to decide `appr-782caf49fe77`.
-2. **Daily scheduling of the HQ:** needs the owner to decide `appr-4b4cc92db554`. Until then, cycles are started by
-   hand.
+1. **JARVIS agents are suspended.** They are registered, but activating any of them is a separate owner decision.
+2. **Scheduled cycle:** the first scheduled run (3 Jan, 04:23 PC time) is still to be verified.
 3. **Non-resident workers:** they run only during a cycle (by design, and shown on the page).
 4. **AI collaboration:** manual relay. No ChatGPT or Claude API integration is configured, and none is claimed.
 5. **Rejected research:** MNQ hypotheses H15 to H19 remain REJECTED. No strategy is eligible for promotion, and no

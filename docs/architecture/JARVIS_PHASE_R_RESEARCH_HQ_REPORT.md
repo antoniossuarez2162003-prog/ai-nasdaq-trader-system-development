@@ -56,7 +56,7 @@ limits and the emergency stop are unchanged. The locked MNQ holdout was not read
 | 4 | The dashboard shows real state | Done | `test_dashboard_values_match_backend`. PC page screenshots (section 6) |
 | 5 | The daily workflow completes | Done (run by hand) | PC run 2: cycle `daily:2027-01-02` COMPLETED, 12/12 approved, exit 0 |
 | 6 | Recovery tests pass | Done | 19 recovery and safety tests in `test_hq.py`, passing locally and on Windows (section 5) |
-| 7 | Backed up and checksum-verified | See section 9 | USB folder `PHASE_R_20270102` |
+| 7 | Backed up and checksum-verified | Done | USB folder `PHASE_R_20270102`: 991/991 files verified twice with two tools; the git bundle clones and passes fsck (section 9) |
 | 8 | No live trading possible | Done | `test_no_live_order_can_be_created`, `safety.prohibit`; no credential or order endpoint in the HQ code; the emergency stop fails closed |
 
 ## 2. Architecture (as built)
@@ -248,7 +248,30 @@ and that all workers are OFFLINE. The results are appended here when available.
 
 ## 9. USB backup
 
-Filled in after the backup has been verified.
+**Folder:** `E:\JARVIS_NASDAQ_PRESERVE\PHASE_R_20270102`. It is a new folder: the tool refuses to write into an
+existing one, and no earlier backup was touched.
+
+**Contents:** the whole `JARVIS_RESEARCH_HQ` folder, with the two working trees replaced by a git bundle:
+
+* both PC runs: logs, JUnit files, console output, task snapshots and screenshots;
+* both HQ stores (`state`, `state2`), including the work directories with every task's `result.json`;
+* the HQ archives and `SHA256SUMS`;
+* the status files and pages;
+* the capture and department-state copies (with the data HQ collected), and the S2 study dataset;
+* the `jarvis.db` rehearsal (the copy and its backups);
+* the configs and scripts;
+* `_bundle_stage/phase_r_research_hq.bundle`: all refs, with head `f9db2ea`.
+
+**Verification:**
+
+| Check | Tool | Result |
+|---|---|---|
+| Every file copied, against `SHA256SUMS` computed from the source files | Python, re-reading the USB (`VERIFY_REPORT.json`) | 991/991 verified, 0 mismatched, 0 missing, 0 extra (130,234,975 bytes) |
+| Independent re-hash of every file on the USB | PowerShell `Get-FileHash` (`PHASE_R_20270102_INDEPENDENT_VERIFY.txt`, next to the folder) | 991/991 verified, 0 bad |
+| Git bundle | `git bundle verify` before the copy, then a clone from the USB copy with `git fsck --full` | Verify ok. The clone is at `f9db2ea` and fsck exits 0 |
+
+The bundle ends at `f9db2ea`, the commit before the one that adds this section. The later commits are on GitHub and
+in the section 8 addendum backup.
 
 ## 10. Rollback
 

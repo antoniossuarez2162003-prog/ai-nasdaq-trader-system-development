@@ -291,7 +291,22 @@ record" (D6), the next time the page is rendered.
   * keeps the last 60 logs.
 * **Test run of the wrapper by hand**, 2027-01-02 09:39–09:42Z: cycle `daily:2027-01-02` COMPLETED, 12/12 approved,
   exit 0, 161 s.
-* **First scheduled run:** 3 Jan at 04:23 PC time; a check-in is scheduled for after it.
+* **Evidence added to the wrapper afterwards** (2027-01-02 09:49Z; read-only):
+  * before and after the cycle, `prod_manifest.py` hashes every file in the production Kraken capture, state and
+    status folders (bytes only; no SQLite);
+  * it then logs `production unchanged during cycle: True/False`;
+  * the cycle's exit code is unchanged.
+  * A hand-started rerun (same day, so the day's tasks were already approved) exited 0 and logged
+    `production unchanged during cycle: True (files 372 -> 372; added 0, removed 0, changed 0)`.
+* **Baseline for the final check:** `agents_baseline.py` (backup-API snapshot, live file opened read-only):
+  * 23 agents: the 8 original agents unchanged against the pre-apply backup, and the 15 research-hq agents suspended
+    with no effective permissions;
+  * audit log 8246 rows, chain verifies;
+  * emergency stop not engaged.
+* **Output check:** `output_check.py` recomputed all 12 task outputs of `daily:2027-01-02` against the hashes stored in
+  `hq.db`: 12/12 match.
+* **First scheduled run:** 3 Jan at 04:23 PC time. The owner's final-verification checklist runs at the 02:45Z
+  check-in.
 * **One finding about my own reads.** My read-only ledger reads at 02:15 and 02:17Z left SQLite's side files in the
   production `dept_state` folder: `ledger.sqlite-wal` (0 bytes) and `ledger.sqlite-shm`. SQLite creates these for a
   WAL database even when it is opened `mode=ro`.

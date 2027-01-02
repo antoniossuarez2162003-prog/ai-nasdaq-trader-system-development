@@ -83,7 +83,9 @@ def test_department_worker_commands_name_only_their_own_department_paths(setup, 
             seen.clear()
             h({"id": f"t-{name}-{ttype}", "type": ttype, "attempts": 0, "payload": {}}, runtime.threading.Event())
             assert seen, f"{name}/{ttype} ran no command"
-            text = json.dumps(seen)
+            # raw strings, not JSON: JSON would escape Windows backslashes and hide every path from the checks
+            text = "\n".join([*(a for c in seen for a in c["cmd"]), *(str(v) for c in seen for v in c["env"].values()),
+                              *(str(c["cwd"]) for c in seen)])
             leaked = sorted(p for p in foreign if p in text)
             assert not leaked, f"{name}/{ttype} names {other} paths: {leaked}"
             assert any(p in text for p in own), f"{name}/{ttype} names none of its own department's paths"

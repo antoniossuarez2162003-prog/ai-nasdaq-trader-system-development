@@ -46,10 +46,11 @@ a = ap.parse_args()
 record("dept_daily")
 st = Path(a.state); st.mkdir(parents=True, exist_ok=True)
 con = sqlite3.connect(st / "ledger.sqlite")
-con.execute("CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY, at TEXT, task_id TEXT, actor TEXT, kind TEXT,"
-            " detail_json TEXT)")
-con.execute("INSERT INTO events(at, task_id, actor, kind, detail_json) VALUES('2027-01-01T01:47:00+00:00', 't-k1',"
-            " 'kraken-market-data', 'state', ?)", (json.dumps({"to": "COMPLETED"}),)); con.commit(); con.close()
+# same column types as kraken_perps/dept/ledger.py: event times are REAL epoch seconds
+con.execute("CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, task_id TEXT,"
+            " actor TEXT, kind TEXT, detail_json TEXT)")
+con.execute("INSERT INTO events(at, task_id, actor, kind, detail_json) VALUES(?, 't-k1', 'kraken-market-data', 'state',"
+            " ?)", (time.time(), json.dumps({"to": "COMPLETED"}))); con.commit(); con.close()
 blocked = fault("daily_blocked"); failed = take("daily_fail")
 if blocked:
     print("validate_data: {'stopped': 'BLOCKED', 'error': 'captured data is stale (52 h)'}")
@@ -80,6 +81,10 @@ for k in ("--data", "--state", "--published", "--out"): ap.add_argument(k)
 a = ap.parse_args()
 record("research_repro")
 bad = fault("repro_mismatch")
+if fault("repro_no_candles"):            # what the real tool writes when the data folder lacks the study period
+    Path(a.out).write_text(json.dumps({"completed": False, "stopped": "S2_REPRO_Q3:backtest", "state": "FAILED",
+                                       "error": "ValueError: no candles", "reproduced": False, "mismatches": []}))
+    sys.exit(1)
 out = {"completed": True, "reproduced": not bad, "mismatches": ["S2:PF_ETHUSD.sharpe_base"] if bad else [],
        "audit_passed": True, "eligible_for_paper": [],
        "comparison": {"S2_FZ_FADE:PF_ETHUSD": {"verdict": {"published": "REJECTED", "reproduced": "REJECTED",

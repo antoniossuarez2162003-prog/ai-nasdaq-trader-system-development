@@ -136,6 +136,10 @@ def repro(a) -> int:
            "verdicts": {k: (v.get("verdict") or {}).get("reproduced") for k, v in (c.get("comparison") or {}).items()}}
     if p.returncode == 0 and c.get("reproduced"):
         return write(a.out, "OK", None, res)
+    if not c.get("completed") and "no candles" in str(c.get("error")):
+        # the study data folder has no candles for the published study period: a missing input, not a result
+        return write(a.out, "BLOCKED", f"study data {a.data or a.capture} has no candles for the published study "
+                                       f"period (stopped at {c.get('stopped')})", res)
     return write(a.out, "FAILED", f"S2 reproduction failed (exit {p.returncode}, {res['mismatches']} mismatches)", res)
 
 

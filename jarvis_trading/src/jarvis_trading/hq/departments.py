@@ -94,9 +94,15 @@ def _p(v) -> Path | None:
 
 
 def _iso_to_ts(v):
-    if not v:
+    """An ISO-8601 time or an epoch number (the Kraken ledger stores event times as REAL epoch seconds)."""
+    if v is None or v == "":
         return None
-    return datetime.fromisoformat(str(v).replace("Z", "+00:00")).timestamp()
+    if isinstance(v, (int, float)):
+        return float(v)
+    try:
+        return float(v)
+    except ValueError:
+        return datetime.fromisoformat(str(v).replace("Z", "+00:00")).timestamp()
 
 
 # ------------------------------------------------------------------------------------------------ Kraken mirror
@@ -306,7 +312,8 @@ def auditor_reviewers(cfg: dict, store: HQStore) -> dict:
         r, why = _load_result(task)
         if r is None:
             return Outcome("REJECTED", reasons=why)
-        names = {w["name"] for w in store.workers() if w["kind"] == "process"}
+        names = {w["name"] for w in store.workers() if w["kind"] == "process" and (w["started"] or 0) <=
+                 (task.get("finished_at") or store.clock())}     # workers that had started when the report was made
         return _verdict({"every_process_worker_listed": set(r.get("workers", {})) >= names - {"hq-supervisor"},
                          "counts_consistent": r.get("healthy", 0) + r.get("unhealthy", 0) == len(r.get("workers", {}))})
 
@@ -521,7 +528,7 @@ def submit_daily(store: HQStore, day: str, cfg: dict) -> dict:
     sub("mnq.backtest", ["mnq.validate_data"])
     sub("mnq.status", [], ["mnq.backtest", "mnq.context"])
     sub("ops.store_outputs", ["ops.worker_health"], RESEARCH)
-    sub("ops.daily_summary", [], ["ops.store_outputs"])
+    sub("ops.daily_summary", [], ["ops.worker_health", *RESEARCH, "ops.store_outputs"])   # after every other task
     if store.cycle(cid) is None:
         store.set_cycle(cid, started=store.clock(), status="RUNNING")
     return ids

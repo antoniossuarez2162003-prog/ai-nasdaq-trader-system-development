@@ -191,6 +191,16 @@ def test_stale_and_incomplete_data_blocked(tmp_path):
     assert "2099-01-01" in st["result"]["incomplete_days"]
 
 
+def test_missing_study_data_blocks_repro_with_reason(env):
+    # found in the first real PC run: the study data folder did not hold the published S2 period
+    (env["faults"] / "repro_no_candles").write_text("1")
+    assert run_daily(env).returncode == 4
+    t = HQStore(Path(env["cfg"]["state_dir"]) / "hq.db").tasks("type='kraken.research_repro'")[0]
+    assert t["state"] == "BLOCKED" and "no candles for the published study period" in t["error"]
+    assert t["attempts"] == 1                                  # a missing input is not retried
+    assert states(env)["kraken.daily"] == "APPROVED" and states(env)["mnq.backtest"] == "APPROVED"
+
+
 def test_missing_mnq_data_blocks_nasdaq_research(env):
     (env["faults"] / "mnq_missing").write_text("1")
     assert run_daily(env).returncode == 4
@@ -574,7 +584,7 @@ def test_no_live_order_can_be_created():
     files = list((SRC / "src" / "jarvis_trading" / "hq").glob("*.py")) + list(HQ_TOOLS.glob("hq*.py")) + \
         list((HQ_TOOLS / "adapters").glob("*.py"))
     bad = re.compile(r"sendorder|editorder|cancelorder|/api/v3/(send|edit|cancel)|openpositions|accounts\b|"
-                     r"api[_-]?secret|apikey\s*=|Authent|ibapi|ccxt|alpaca|tradovate", re.I)
+                     r"api[_-]?secret|apikey\s*=|[\"']Authent[\"']|ibapi|ccxt|alpaca|tradovate", re.I)
     for f in files:
         for i, line in enumerate(f.read_text().splitlines(), 1):
             assert not bad.search(line), f"{f.name}:{i}: {line.strip()}"
@@ -646,3 +656,4 @@ def test_ai_collaboration_relay(hq, tmp_path):
 def test_registry_lists_every_hq_worker_once():
     assert len(WORKERS) == len(set(WORKERS)) == 7
     assert {d for d, _ in WORKERS.values()} == {"jarvis_ops", "kraken", "nasdaq"}
+

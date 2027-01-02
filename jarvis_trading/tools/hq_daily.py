@@ -96,8 +96,18 @@ def main(argv=None) -> int:
             return subprocess.Popen([sys.executable, str(HERE / "hq_worker.py"), "--config", str(a.config), "--name",
                                      n, "--until", str(deadline + 30), "--stop-file", str(stop_file)],
                                     stdout=open(state / f"worker_{n}.log", "a"), stderr=subprocess.STDOUT)
+        t_spawn = store.clock()
         for n in names:
             procs[n] = spawn(n)
+        # wait until every worker has run its start-up health checks (or exited), so the first health report is
+        # complete; bounded by the role grace period
+        while store.clock() - t_spawn < timing.role_grace_s:
+            up = [n for n in names if ((store.worker(n) or {}).get("started") or 0) >= t_spawn - 1
+                  or procs[n].poll() is not None]
+            if len(up) == len(names):
+                break
+            time.sleep(timing.poll)
+        say(f"workers started: {len(up)}/{len(names)} in {store.clock() - t_spawn:.1f} s")
         while True:
             acts = sup.tick()
             for x in acts:

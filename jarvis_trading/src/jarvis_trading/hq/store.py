@@ -99,6 +99,7 @@ CREATE INDEX IF NOT EXISTS ix_tasks_state ON tasks(state);
 CREATE INDEX IF NOT EXISTS ix_events_task ON task_events(task_id);
 """
 APPEND_ONLY = ("task_events", "audit", "approval_events", "messages", "receipts")
+CROSS_DEPARTMENT = "jarvis_ops"     # the only department whose workers may request work in another department
 
 
 class StoreError(RuntimeError):
@@ -486,14 +487,19 @@ class HQStore:
                      payload: dict, reason: str, reviewer_role: str, parent_task: str | None = None) -> str:
         """A worker asks another role for work. Creates a task with provenance and a validated message."""
         with self._tx() as con:
-            w = con.execute("SELECT role FROM workers WHERE name=?", (requester,)).fetchone()
+            w = con.execute("SELECT role, department FROM workers WHERE name=?", (requester,)).fetchone()
             if w is None:
                 raise MessageRejected(f"unknown requester {requester}")
             if w["role"] == role:
                 raise MessageRejected("a worker cannot request work from its own role")
-            targets = [r[0] for r in con.execute("SELECT name FROM workers WHERE role=? ORDER BY name", (role,))]
+            # department isolation: a department worker may only ask for work in its own department; only the
+            # HQ's own operations department (jarvis_ops) coordinates across departments
+            if w["department"] not in (department, CROSS_DEPARTMENT):
+                raise MessageRejected(f"{requester} ({w['department']}) cannot request {department} work")
+            targets = [r[0] for r in con.execute("SELECT name FROM workers WHERE role=? AND department=? ORDER BY name",
+                                                 (role, department))]
             if not targets:
-                raise MessageRejected(f"no worker has role {role}")
+                raise MessageRejected(f"no {department} worker has role {role}")
             mid = self._send(con, requester, targets[0], "work_request", {"task_type": task_type, "reason": reason},
                              parent_task, parent_message)
         return self.submit(task_type, department, role, payload, f"req:{mid}", reviewer_role=reviewer_role,

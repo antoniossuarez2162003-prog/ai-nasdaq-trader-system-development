@@ -54,7 +54,7 @@ limits and the emergency stop are unchanged. The locked MNQ holdout was not read
 | 4 | The dashboard shows real state | Done | `test_dashboard_values_match_backend`. PC page screenshots (section 6) |
 | 5 | The daily workflow completes | Done (run by hand) | PC run 2: cycle `daily:2027-01-02` COMPLETED, 12/12 approved, exit 0 |
 | 6 | Recovery tests pass | Done | 19 recovery and safety tests in `test_hq.py`, passing locally and on Windows (section 5) |
-| 7 | Backed up and checksum-verified | Done | USB folder `PHASE_R_20270102`: 991/991 files verified twice with two tools; the git bundle clones and passes fsck (section 9) |
+| 7 | Backed up and checksum-verified | Done | USB folders `PHASE_R_20270102` (991/991) and `PHASE_R_20270102_ADDENDUM` (1001/1001): every file verified with two tools, and both git bundles clone and pass fsck (section 9) |
 | 8 | No live trading possible | Done | `test_no_live_order_can_be_created`, `safety.prohibit`; no credential or order endpoint in the HQ code; the emergency stop fails closed |
 
 ## 2. Architecture (as built)
@@ -284,6 +284,19 @@ existing one, and no earlier backup was touched.
 
 The bundle ends at `f9db2ea`, the commit before the one that adds this section. The later commits are on GitHub and
 in the addendum backup `PHASE_R_20270102_ADDENDUM`.
+
+**Addendum** `E:\JARVIS_NASDAQ_PRESERVE\PHASE_R_20270102_ADDENDUM` (new folder, made after the scheduled-run check):
+
+* **Contents:** the same folder again, plus `sched_check_20270102`: the Task Scheduler results, both logs, the status
+  file and ledger readout, and the refreshed page showing "KrakenPerpsDeptDaily (production): exit 0 · 2027-01-02
+  01:47".
+* **Files:** 1001/1001 verified against `SHA256SUMS` by Python, and 1001/1001 by PowerShell `Get-FileHash`
+  (`PHASE_R_20270102_ADDENDUM_INDEPENDENT_VERIFY.txt`).
+* **Bundle:** head `120f9f7`, verified before the copy. A clone from the USB copy is at `120f9f7` and
+  `git fsck --full` exits 0. Its one "dangling commit", `1927c7e`, is the Phase Q report commit. It is in the bundle
+  as a remote-tracking ref, which a bundle clone does not map to a branch.
+
+This commit, which adds the addendum paragraph, is on GitHub only.
 
 ## 10. Rollback
 

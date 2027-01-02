@@ -339,6 +339,17 @@ in the addendum backup `PHASE_R_20270102_ADDENDUM`.
 
 This commit, which adds the addendum paragraph, is on GitHub only.
 
+**Approval evidence** `E:\JARVIS_NASDAQ_PRESERVE\PHASE_R_20270102_APPROVALS` (new folder, made after both approvals
+were applied):
+
+* **Contents:**
+  * the registration folder: the log, the pre-apply backup and a post-apply snapshot;
+  * the scheduled cycle's config, wrapper and scripts, its test-run log, status and `hq.db`;
+  * the HQ store holding both approval records.
+* **Files:** 174 files (9,372,435 bytes), 174/174 verified against `SHA256SUMS` by Python and by PowerShell
+  `Get-FileHash`.
+* The pre-apply `jarvis.db` backup is also in `JARVIS_DB_BEFORE_HQ_REGISTRATION_20270102` on the USB (hash matches).
+
 ## 10. Rollback
 
 * **Code:** `main` was never changed. To undo Phase R, do not merge `feature/phase-r-research-hq`. Each commit is also

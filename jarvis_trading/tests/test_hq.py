@@ -657,3 +657,78 @@ def test_registry_lists_every_hq_worker_once():
     assert len(WORKERS) == len(set(WORKERS)) == 7
     assert {d for d, _ in WORKERS.values()} == {"jarvis_ops", "kraken", "nasdaq"}
 
+
+# ------------------------------------------------------------------------------- JARVIS registry migration gate
+STUB = {
+    "jarvis/__init__.py": "",
+    "jarvis/agents/__init__.py": "",
+    "jarvis/governance/__init__.py": "",
+    "jarvis/governance/audit.py": (
+        "import sqlite3, json\nclass AuditLog:\n    def __init__(self, db):\n        self.db = str(db)\n"
+        "        c = sqlite3.connect(self.db); c.execute('CREATE TABLE IF NOT EXISTS audit_log(ev TEXT, d TEXT)');"
+        " c.commit(); c.close()\n    def append(self, ev, **kw):\n        c = sqlite3.connect(self.db);"
+        " c.execute('INSERT INTO audit_log VALUES(?,?)', (ev, json.dumps(kw, default=str))); c.commit(); c.close()\n"),
+    "jarvis/governance/owner_auth.py": "class OwnerAuthenticator:\n    def __init__(self, db, audit):\n        pass\n",
+    "jarvis/agents/registry.py": (
+        "import sqlite3, json, time\nfrom dataclasses import dataclass\nSTATUSES = ('probation','active','suspended',"
+        "'retired')\nRO = frozenset({'memory.read'})\n@dataclass\nclass Spec:\n    name: str\n    status: str\n"
+        "    permissions: frozenset\n    created_by: str\n    @property\n    def effective_permissions(self):\n"
+        "        return self.permissions if self.status == 'active' else (self.permissions & RO if self.status == "
+        "'probation' else frozenset())\nclass AgentRegistry:\n    def __init__(self, db, audit, auth):\n"
+        "        self.db, self.audit = str(db), audit\n        c = sqlite3.connect(self.db); c.execute('CREATE TABLE"
+        " IF NOT EXISTS agents(name TEXT PRIMARY KEY, role TEXT, description TEXT, permissions_json TEXT, status TEXT,"
+        " created_by TEXT, created_at REAL, updated_at REAL)'); c.commit(); c.close()\n"
+        "    def get(self, n):\n        c = sqlite3.connect(self.db); r = c.execute('SELECT name,status,"
+        "permissions_json,created_by FROM agents WHERE name=?', (n,)).fetchone(); c.close()\n"
+        "        if r is None: raise KeyError(n)\n        return Spec(r[0], r[1], frozenset(json.loads(r[2])), r[3])\n"
+        "    def create_agent(self, n, role, d, perms=None, *, created_by):\n        c = sqlite3.connect(self.db);"
+        " c.execute('INSERT INTO agents VALUES(?,?,?,?,?,?,?,?)', (n, role, d, json.dumps(sorted(perms)), "
+        "'probation', created_by, time.time(), time.time())); c.commit(); c.close()\n"
+        "        self.audit.append('agent_created', agent=n)\n"
+        "    def suspend(self, n, *, actor='system', reason=''):\n        c = sqlite3.connect(self.db);"
+        " c.execute('UPDATE agents SET status=? WHERE name=?', ('suspended', n)); c.commit(); c.close()\n"
+        "        self.audit.append('agent_status_changed', agent=n)\n"),
+}
+
+
+def test_jarvis_registration_needs_owner_approval_on_live_db(tmp_path):
+    src = tmp_path / "jsrc"
+    for rel, code in STUB.items():
+        (src / rel).parent.mkdir(parents=True, exist_ok=True)
+        (src / rel).write_text(code)
+    live = tmp_path / "jarvis.db"
+    sqlite3.connect(live).close()
+    tool = HQ_TOOLS / "hq_jarvis_register.py"
+
+    def run(*a):
+        return subprocess.run([sys.executable, str(tool), *a, "--jarvis-src", str(src), "--live-db", str(live),
+                               "--backup-dir", str(tmp_path / "bk")], capture_output=True, text=True)
+    before = sha_file(live)
+    p = run("apply", "--db", str(live))
+    assert p.returncode != 0 and "REFUSED" in p.stderr + p.stdout and sha_file(live) == before
+    # rehearsal on a copy needs no approval
+    copy = tmp_path / "copy.db"
+    copy.write_bytes(live.read_bytes())
+    assert run("apply", "--db", str(copy)).returncode == 0
+    assert run("verify", "--db", str(copy)).returncode == 0
+    assert run("rollback", "--db", str(copy)).returncode == 0
+    assert sqlite3.connect(copy).execute("SELECT COUNT(*) FROM agents").fetchone()[0] == 0
+    # live: with an owner approval for exactly these arguments; usable once
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("reg", tool)
+    reg = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(reg)
+    hq = HQStore(tmp_path / "hq.db")
+    aid = hq.request_approval("protected_database_change", "register HQ agents", reg.approval_args(live), "owner")
+    sha = hq.approvals("PENDING")[0]["args_sha"]
+    p = run("apply", "--db", str(live), "--hq-db", str(tmp_path / "hq.db"), "--approval", aid)
+    assert p.returncode != 0                                    # not yet approved
+    hq.decide(aid, "APPROVED", "owner", sha[:12])
+    p = run("apply", "--db", str(live), "--hq-db", str(tmp_path / "hq.db"), "--approval", aid)
+    assert p.returncode == 0, p.stdout + p.stderr
+    backups = sorted((tmp_path / "bk").glob("jarvis_before_hq_*.db"))
+    assert backups and all(json.loads(b.with_suffix(".json").read_text())["integrity_check"] == "ok" for b in backups)
+    rows = sqlite3.connect(live).execute("SELECT status, created_by FROM agents").fetchall()
+    assert len(rows) == 15 and set(rows) == {("suspended", "research-hq")}
+    p = run("rollback", "--db", str(live), "--hq-db", str(tmp_path / "hq.db"), "--approval", aid)
+    assert p.returncode != 0                                    # the approval was consumed

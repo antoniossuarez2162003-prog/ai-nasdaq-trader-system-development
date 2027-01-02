@@ -211,6 +211,17 @@ def test_render_refreshes_page_after_a_request_and_keeps_last_job(env):
     assert aid in Path(env["cfg"]["command_centre_out"]).read_text()
 
 
+def test_scheduled_job_without_a_job_record_is_not_shown_as_an_exit_code(env):
+    # found on the PC: the production Kraken status was written by code that recorded no last_job
+    assert run_daily(env).returncode == 0
+    doc = status(env)
+    doc["scheduled_runs"] = {"old": {"generated_utc": "2027-01-01T01:47:08+00:00", "last_job": None},
+                             "bad": {"error": "unreadable: <OSError>"}}
+    page = render_hq(doc, {})
+    assert "no job record in its status file" in page and "2027-01-01 01:47" in page
+    assert "exit None" not in page and "unreadable: &lt;OSError&gt;" in page and "&amp;lt;" not in page
+
+
 def test_missing_study_data_blocks_repro_with_reason(env):
     # found in the first real PC run: the study data folder did not hold the published S2 period
     (env["faults"] / "repro_no_candles").write_text("1")

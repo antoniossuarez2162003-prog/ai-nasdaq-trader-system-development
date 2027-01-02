@@ -467,6 +467,19 @@ def _hq_dept_panel(hq: dict, dep: str) -> str:
                        _ts(w["last_heartbeat_utc"]), _fmt(w["last_success_utc"])] for w in ws]))
 
 
+def _sched(v: dict) -> str:
+    """One scheduled department job, from its own status file. A status written by code that records no last_job
+    says so, with the time the status was generated, instead of showing an exit code it does not have."""
+    if "error" in v:
+        return _status("critical", v["error"])
+    job = v.get("last_job")
+    if not job:
+        return _status("warning", "no job record in its status file") + f' · status generated {_ts(v.get("generated_utc"))}'
+    if job.get("exit_code") == 0:
+        return _status("good", "exit 0") + f' · {_ts(job.get("finished_utc"))}'
+    return _status("warning", f'exit {job.get("exit_code")}') + f' · {_ts(job.get("finished_utc"))}'
+
+
 def hq_operations_view(hq: dict, now: datetime) -> str:
     rs, tc = hq["registry_summary"], hq["tasks"]["counts"]
     est = hq.get("emergency_stop") or {}
@@ -499,11 +512,7 @@ def hq_operations_view(hq: dict, now: datetime) -> str:
                            _status("warning", f"exit {lj.get('exit_code')}")) + f' · {_ts(lj.get("finished_utc"))}'
            + (f' · {E(lj["error"])}' if lj.get("error") else "") if lj else _fmt(None)],
           ["Scheduled department jobs", "<br>".join(
-              f'{E(k)}: ' + (E(v["error"]) if "error" in v else
-                             (_status("good", "exit 0") if (v.get("last_job") or {}).get("exit_code") == 0 else
-                              _status("warning", f'exit {(v.get("last_job") or {}).get("exit_code")}'))
-                             + f' · {_ts((v.get("last_job") or {}).get("finished_utc"))}')
-              for k, v in (hq.get("scheduled_runs") or {}).items()) or _fmt(None)],
+              f'{E(k)}: ' + _sched(v) for k, v in (hq.get("scheduled_runs") or {}).items()) or _fmt(None)],
           ["Task store", _status("good", "append-only audit intact") if integ.get("ok") else
            _status("critical", "integrity problem")],
           ["Live trading", _status("critical", "PROHIBITED")]]

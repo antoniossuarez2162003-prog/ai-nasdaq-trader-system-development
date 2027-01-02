@@ -178,8 +178,15 @@ def stage_reproduce(run_dir: Path, published_run: Path) -> dict:
         if o != n:
             mism.append(f"file:{f.name}")
     verdicts = {h: v["verdict"].split(" ")[0] for h, v in new["hypotheses"].items()}
+    # a code hash that differs only because the checkout converted LF to CRLF (git core.autocrlf on Windows) is
+    # still a mismatch, but the reason is named so the fix (an LF checkout) is obvious
+    crlf = sorted(k.split("code_sha256.", 1)[1] for k in mism if k.startswith(".code_sha256.")
+                  and (HERE / k.split("code_sha256.", 1)[1]).is_file()
+                  and b"\r\n" in (HERE / k.split("code_sha256.", 1)[1]).read_bytes())
     out = {"mismatches": mism[:50], "mismatch_count": len(mism), "trade_files_identical": sum(files.values()),
            "trade_files": len(files), "verdicts": verdicts}
+    if crlf:
+        out["crlf_checkout"] = crlf
     if mism:
         out["_status"] = "FAILED"
     return out

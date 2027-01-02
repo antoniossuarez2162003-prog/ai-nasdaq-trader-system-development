@@ -96,8 +96,11 @@ def main(argv=None) -> int:
     rep = mc.stage_reproduce(run_dir, a.published_run)
     st = rep.pop("_status", "OK")
     res = {"backtest": bt, "reproduce": rep, "run_dir": str(run_dir)}
-    return write(a.out, "OK" if st == "OK" else "FAILED",
-                 None if st == "OK" else f"{rep['mismatch_count']} mismatches with the published run", res)
+    why = f"{rep['mismatch_count']} mismatches with the published run"
+    if rep.get("crlf_checkout"):
+        why += (f"; {len(rep['crlf_checkout'])} source files have CRLF line endings (clone with"
+                " core.autocrlf=false): " + ", ".join(rep["crlf_checkout"]))
+    return write(a.out, "OK" if st == "OK" else "FAILED", None if st == "OK" else why, res)
 
 
 if __name__ == "__main__":

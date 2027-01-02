@@ -51,3 +51,21 @@ def test_review_rejects_missing_run(tmp_path):
     p = run("review", "--out", str(tmp_path / "r"), "--run", str(tmp_path / "norun"), "--registration", "60c138a")
     assert p.returncode == 2
     assert json.loads((tmp_path / "r" / "result.json").read_text())["status"] == "REJECTED"
+
+
+def test_reproduce_names_crlf_checkout_as_the_cause(tmp_path, monkeypatch):
+    # found in the first real PC run: a Windows clone with core.autocrlf=true changed four registered code hashes
+    sys.path.insert(0, str(TOOL.parent))
+    import mnq_research_cycle as mc
+    repo = tmp_path / "repo"
+    (repo / "tools").mkdir(parents=True)
+    (repo / "tools" / "jv2_mnq_runs.py").write_bytes(b"x = 1\r\ny = 2\r\n")
+    monkeypatch.setattr(mc, "HERE", repo)
+    base = {"pass_rule": "r", "hypotheses": {"H15": {"verdict": "REJECTED (p)"}},
+            "samples": {s: {"sha256": "same"} for s in mc.SAMPLES}}
+    for d, code in (("pub", "lf"), ("new", "crlf")):
+        (tmp_path / d).mkdir()
+        (tmp_path / d / "jv2_results.json").write_text(json.dumps({**base, "code_sha256": {"tools/jv2_mnq_runs.py": code}}))
+    r = mc.stage_reproduce(tmp_path / "new", tmp_path / "pub")
+    assert r["_status"] == "FAILED"                              # still a mismatch: the check is not relaxed
+    assert r["crlf_checkout"] == ["tools/jv2_mnq_runs.py"]

@@ -43,14 +43,12 @@ limits and the emergency stop are unchanged. The locked MNQ holdout was not read
 * **HQ workers are not resident services.** They run only during a cycle or a manual run, and the page says so.
 * **ChatGPT and Claude are not connected by API.** The collaboration relay is manual (prepare, submit, review) and is
   shown as "not connected".
-* **Evidence from the production scheduled Kraken runs** at 01:17Z and 01:47Z on 2027-01-02 comes after this report;
-  it is added in section 8 when available.
 
 ## 1. Acceptance criteria
 
 | # | Criterion | Status | Evidence |
 |---|---|---|---|
-| 1 | Phase Q baseline verified | Done (scheduled-run part: section 8) | Local suites at `6853761`: MNQ 254/0, Kraken 139/0, shared 17/0. PC capture: 16 days, checksums OK. Phase Q USB: 129/129 files verified |
+| 1 | Phase Q baseline verified | Done | Local suites at `6853761`: MNQ 254/0, Kraken 139/0, shared 17/0. PC capture: 16 days, checksums OK. Phase Q USB: 129/129 files verified. First scheduled runs on the Phase Q code: both exit 0 (section 8) |
 | 2 | Both departments in the real JARVIS registry | **Pending owner approval** | HQ registry: 17 entries. JARVIS registry: plan, tool and rehearsal done (section 7). `appr-782caf49fe77` is pending |
 | 3 | Workers exchange structured tasks | Done | Tasks, claims, leases and reviews in `hq.db`. Tests: `test_workers_communicate_through_task_system` and `test_no_self_review_and_correction_loop`. PC run 2: 12 tasks, each reviewed by another worker |
 | 4 | The dashboard shows real state | Done | `test_dashboard_values_match_backend`. PC page screenshots (section 6) |
@@ -242,9 +240,23 @@ python hq_jarvis_register.py apply --jarvis-src <JARVIS_V2/src> --db <live jarvi
 
 ## 8. Scheduled-run evidence
 
-The first production runs with the Phase Q code are KrakenPerpsDailyCapture (01:17Z) and KrakenPerpsDeptDaily
-(01:47Z) on 2027-01-02. A check-in at 02:15Z verifies their exit codes, `last_job`, day 2027-01-01 DONE, the USB mirror
-and that all workers are OFFLINE. The results are appended here when available.
+The first production runs on the Phase Q code, checked on 2027-01-02 at 02:15 UTC (read-only). Both passed, so no
+restore was needed. The full table is in the Phase Q report, section 6 (`1927c7e` on
+`feature/kraken-perpetuals-engine`).
+
+* **KrakenPerpsDailyCapture**, 01:17Z:
+  * LastTaskResult 0, no missed runs;
+  * 0 failed requests;
+  * 2027-01-01 mirrored to the USB and verified, giving 17 days captured and 17 USB-verified.
+* **KrakenPerpsDeptDaily**, 01:47Z:
+  * LastTaskResult 0, and `last_job` exit 0 is now in the status file;
+  * the `daily:v2:2027-01-02` tasks (validate_data, monitor_funding, paper_update) were APPROVED at the first attempt;
+  * no orphans and no escalations;
+  * all 7 workers OFFLINE with their health checks passed.
+* **The production clone** is `d61283f`. Its Kraken code is identical to the Phase Q head.
+
+After this run, the Research HQ page's "Scheduled department jobs" row shows this job's exit 0 instead of "no job
+record" (D6), the next time the page is rendered.
 
 ## 9. USB backup
 
@@ -271,7 +283,7 @@ existing one, and no earlier backup was touched.
 | Git bundle | `git bundle verify` before the copy, then a clone from the USB copy with `git fsck --full` | Verify ok. The clone is at `f9db2ea` and fsck exits 0 |
 
 The bundle ends at `f9db2ea`, the commit before the one that adds this section. The later commits are on GitHub and
-in the section 8 addendum backup.
+in the addendum backup `PHASE_R_20270102_ADDENDUM`.
 
 ## 10. Rollback
 

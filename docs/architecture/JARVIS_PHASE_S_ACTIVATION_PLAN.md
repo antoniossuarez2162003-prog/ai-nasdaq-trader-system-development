@@ -170,7 +170,7 @@ JARVIS, all 15 agents stay `suspended`.
 
 ## 4. Department isolation: verified
 
-New tests in `jarvis_trading/tests/test_phase_s_isolation.py`, all passing locally (section 12). They run on the
+New tests in `jarvis_trading/tests/test_phase_s_isolation.py`, passing locally and on the PC under Windows (section 12). They run on the
 real `build_worker` maps, with disjoint folders per department so that any cross-reference is detectable:
 
 1. `test_department_workers_hold_only_their_own_department_task_types`: each Kraken or NASDAQ worker holds handlers
@@ -289,6 +289,8 @@ continues.
   * `test_pre_activation_backup_copies_verifies_and_never_overwrites` (WAL databases kept open during the copy;
     source unchanged; hashes verified in both folders; refuses an existing folder);
   * `test_pre_activation_backup_fails_on_a_corrupt_database` (exit 1, no manifest).
+  * `test_pre_activation_backup_handles_an_fts_index_whose_rows_cannot_be_counted` (the case of JARVIS's
+    `memories_fts`).
 
 ```
 python -I jarvis_trading/tools/hq_backup.py --db <JARVIS_V2>\data\jarvis.db --db <HQ>\pilot\state\hq.db --dest <HQ>\phase_s\backup_before_activation_<UTC> --usb E:\JARVIS_NASDAQ_PRESERVE\PHASE_S_BEFORE_ACTIVATION_<UTC>
@@ -322,7 +324,7 @@ Every step is committed and tested before the next one. Steps S1–S3 change cod
 
 | Step | Deliverable | Tests (written first) | Owner approval |
 |---|---|---|---|
-| S0 | This document; the G1 fix; the isolation and backup tests; the backup tool | 6 new tests | none (done) |
+| S0 | This document; the G1 fix; the isolation and backup tests; the backup tool | 7 new tests (4 isolation, 3 backup) | none (done) |
 | S1 | HQ activation records: an append-only `activations` table (worker, allowlist, window, `expires_at`, approval id, state). New approval category `worker_activation`. `hq.py activate` consumes an owner approval for the exact arguments; `hq.py deactivate` and automatic suspension (expiry, 3 failures). Workers and the supervisor refuse types outside the active allowlist | activation without approval refused; a type outside the allowlist refused at claim; expiry; automatic suspension after 3 failures; deactivation always allowed; daily-cycle mode unchanged | none (code only) |
 | S2 | `hq_pilot.py` runner: supervisor, the pilot workers and the review-only workers in the pilot's own state folder; restart policy (10 s delay, at most 3 an hour); window start and end; read-only refresh of the capture copy; before and after production manifests | runner restarts a killed worker; gives up after 3; stops at the window end; never touches the daily cycle's state folder or locks | none (code only) |
 | S3 | The emergency stop cancels RUNNING tasks within one tick | D2 as a test | none (code only) |
@@ -356,8 +358,52 @@ There is no live trading, no paid service and no credential.
 
 ## 12. Evidence for this preparation
 
-* **JARVIS audit:** `registry.py`, `service.py` and `engine.py` read on the PC (read-only).
-* **S-F1 simulation:** `phase_s_prep/jarvis_select_sim.json`, on a deleted copy of a snapshot.
-* **Tests on `feature/phase-s-prep`:** MNQ, Kraken and shared counts are in the commit and the chat report. The 6 new
-  tests pass.
-* **Backup-procedure rehearsal on the PC:** see the commit message and the chat report for the exact result.
+**Audit (read-only):**
+
+* JARVIS's `agents/registry.py`, `agents/service.py` and `autonomy/engine.py` were read on the PC; none was modified.
+* **S-F1 simulation:** on a copy of the 09:48Z snapshot, afterwards deleted. Result file
+  `JARVIS_RESEARCH_HQ/phase_s_prep/jarvis_select_sim.json` (section 1.2).
+* **Observation about JARVIS (not changed):**
+  * `memories_fts` in `jarvis.db` is an FTS5 index over `memories` that declares a `tags` column `memories` does not
+    have, so `SELECT COUNT(*) FROM memories_fts` raises;
+  * `PRAGMA integrity_check` is ok;
+  * it is reported here for JARVIS's owner and does not affect the HQ.
+
+**Tests** on `feature/phase-s-prep`, all executed:
+
+| Suite | Local (Linux) | PC (Windows) |
+|---|---|---|
+| Shared (`jarvis_trading/tests`) | 58 passed, 0 failed at `b99d40c`; the isolation file 7/7 at `08714bd` | at `b99d40c`: 57 passed, 1 failed; at `08714bd`: the isolation file 7/7 (the other 51 tests are unchanged and passed in the `b99d40c` run) |
+| MNQ (`tests`) | 259 passed, 0 failed (at `f42343b`; no MNQ file changed since) | not rerun; no MNQ file changed |
+| Kraken (`kraken_perps/tests`) | 139 passed, 0 failed (at `f42343b`; nothing under `kraken_perps/` changed) | not rerun; no Kraken file changed |
+
+**Two faults found by the real runs, and fixed:**
+
+1. **The isolation test was blind on Windows.** It searched `json.dumps` output, which escapes backslashes, so no
+   Windows path could match.
+   * Fixed in `08714bd` to search the raw strings.
+   * A mutation run (a Kraken folder configured as a NASDAQ path) now fails the test as it should.
+2. **The backup tool refused the live `jarvis.db`.** It stopped at counting the rows of `memories_fts` (the
+   observation above).
+   * Fixed in `b99d40c`: virtual tables are listed as not counted; `integrity_check` decides completeness.
+   * The regression test fails on the old tool.
+   * The first, failed rehearsal left `phase_s_prep/backup_rehearsal_20270102T100305Z`. It has a partial copy and no
+     manifest, so nothing claims it is a backup. It was kept, not deleted.
+
+**Backup-procedure rehearsal** (PC, `b99d40c`; the live `jarvis.db` read through a read-only connection):
+
+* Databases: `jarvis.db` and the daily cycle's `hq.db`.
+* **Results:**
+  * `hq_backup.py` exit 0, `complete: true`;
+  * both copies `integrity_check` ok, with no hash mismatches in either folder;
+  * SHA-256 of the `jarvis.db` copy `ad9ca247…7f2e`, of the `hq.db` copy `6ee8ef80…e6e7`.
+* **USB folder** `E:\JARVIS_NASDAQ_PRESERVE\PHASE_S_PREP_BACKUP_REHEARSAL_<UTC>`: the independent `Get-FileHash`
+  check found 2 of 2 entries matching.
+* **The live file's modification time** is the same before and after the rehearsal (09:37:33Z, the registration).
+
+**Nothing was activated:**
+
+* no permission changed;
+* no JARVIS write (the live file's modification time is unchanged);
+* no new scheduled task;
+* `main` untouched.

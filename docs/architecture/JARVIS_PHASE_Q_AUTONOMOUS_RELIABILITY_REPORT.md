@@ -231,6 +231,25 @@ process running is JARVIS-owned. They are listed below and were not touched.
   (`KRAKEN_PERPS\phase_q_20270101\dept_state_backup`, verified identical: 9 files, SHA-256). Owner approval is
   needed before restoring.
 
+### First scheduled runs on the Phase Q code (verified 2027-01-02 02:15 UTC)
+
+Read on the PC, read-only: Task Scheduler, the two logs, `kraken_status.json` and the ledger (opened `mode=ro`).
+Nothing was changed, so no restore is needed.
+
+| Check | Result |
+|---|---|
+| Production clone | `d61283f`. Its `kraken_perps/` code is identical to the Phase Q head `6853761` |
+| KrakenPerpsDailyCapture | ran 2 Jan 03:17:01 local (01:17Z); LastTaskResult 0; 0 missed; next 3 Jan 03:17 |
+| Capture log | `end: failures=0 requests=10`; `2027-01-01 mirror: mirrored and verified 21 files`; 2026-12-16 to 2026-12-31 already mirrored |
+| Captured days | 17 (2026-12-16 to 2027-01-01). Status: `days_captured` 17, `usb_verified_days` 17 |
+| KrakenPerpsDeptDaily | ran 2 Jan 03:47:01 local (01:47Z); LastTaskResult 0; 0 missed; next 3 Jan 03:47 |
+| Department log | run `54da284b`: 7 workers started ONLINE_IDLE; `recovered orphans []`; day 2027-01-02; supervisor `escalations=0 stalled=0`; `status written: exit=0`, 9 approved, 0 failed, blocked or rejected |
+| `last_job` in `kraken_status.json` | present: `exit_code` 0, `error` null, finished 01:47:09Z (the pre-Phase-Q status had none) |
+| Day tasks | `daily:v2:2027-01-02:validate_data`, `monitor_funding` and `paper_update`: all APPROVED at the first attempt |
+| Workers after the job | all 7 OFFLINE, `health_checks_passed` true, last heartbeat 01:47:09Z, no last error |
+| Crash notes | none. No orphans had to be recovered, so no legacy crash note appeared on this first run |
+| Emergency stop | not engaged. JARVIS stop readable and not engaged; no department stop |
+
 ### What runs only when manually requested (ours)
 
 * **Kraken:** `research_repro.py`, `crash_drill.py` (drill copies only), `study_s1.py`.
